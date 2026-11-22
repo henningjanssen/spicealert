@@ -46,3 +46,14 @@ install: package
 # check this machine
 doctor:
     python -m spicealert doctor
+
+# print the sha256 digests to pin in install.py for a Tetragon release
+tetragon-digests version=`python -c 'from spicealert.install import TETRAGON_VERSION as v; print(v)'`:
+    #!/usr/bin/env -S python3 -I
+    import json, urllib.request
+    url = "https://api.github.com/repos/cilium/tetragon/releases/tags/v{{ version }}"
+    for a in json.load(urllib.request.urlopen(url))["assets"]:
+        name = a["name"]
+        if name.startswith("tetragon-v") and name.endswith(".tar.gz"):
+            arch = name.removesuffix(".tar.gz").rsplit("-", 1)[1]
+            print(f'    "{arch}": "{a["digest"].removeprefix("sha256:")}",')

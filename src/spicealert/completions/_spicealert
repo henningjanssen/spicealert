@@ -21,6 +21,7 @@ _spicealert() {
     files-block) compadd -- --watch --path --program --except ${(f)"$(spicealert __complete watch)"} ;;
     files-unexclude) compadd -- ${(f)"$(spicealert __complete files-excluded)"} ;;
     files-unblock) compadd -- ${(f)"$(spicealert __complete files-blocked)"} ;;
+    install) compadd -- falco tetragon ;;
     autocomplete) compadd -- ${(f)"$(spicealert __complete shells)"} ;;
     validate) _files ;;
     apply) compadd -- --for-user ;;

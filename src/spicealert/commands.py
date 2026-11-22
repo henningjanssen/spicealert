@@ -16,6 +16,7 @@ from spicealert import (
     containers,
     env,
     files,
+    install,
     journal,
     notify,
     opensnitch,
@@ -265,6 +266,23 @@ def cmd_files_edit(
         raise CommandError(f"not changed: {dropin} would be invalid (see above)")
     what = describe_files_entry(item) if add else f"'{name}'"
     print(f"{'added' if add else 'removed'} {key} {what} in {dropin}")
+    return cmd_apply(paths, None)
+
+
+def cmd_install(paths: Paths, engine: str, argv: list[str]) -> int:
+    """Install a file engine, make it the configured one, and apply."""
+    if not env.is_root():
+        _sudo_self(argv)
+        return 0
+    _load(paths, with_user=False)  # refuse before downloading anything if config is broken
+    try:
+        done = install.install_falco(paths) if engine == "falco" else install.install_tetragon()
+    except install.InstallError as e:
+        raise CommandError(str(e)) from e
+    for msg in done:
+        print(msg)
+    config.edit_dropin(config.local_dropin(paths, user=False), "files.engine", value=engine)
+    print(f"files.engine set to {engine}")
     return cmd_apply(paths, None)
 
 

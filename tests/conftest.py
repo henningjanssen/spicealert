@@ -24,6 +24,8 @@ def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Paths:
         "SPICEALERT_RUN_USER": tmp_path / "run-user",
         "FALCO_ETC": tmp_path / "falco",
         "TETRAGON_ETC": tmp_path / "tetragon",
+        "SPICEALERT_APT_SOURCES": tmp_path / "apt",
+        "SPICEALERT_KEYRINGS": tmp_path / "keyrings",
     }
     for key, d in dirs.items():
         d.mkdir(exist_ok=True)

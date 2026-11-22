@@ -23,6 +23,8 @@ class Paths:
     run_user: Path  # /run/user: per-user session buses
     falco_etc: Path  # /etc/falco
     tetragon_etc: Path  # /etc/tetragon
+    apt_sources: Path  # /etc/apt/sources.list.d, for `install falco`
+    keyrings: Path  # /usr/share/keyrings
 
     @classmethod
     def from_env(cls) -> Paths:
@@ -36,6 +38,8 @@ class Paths:
             run_user=Path(e("SPICEALERT_RUN_USER", "/run/user")),
             falco_etc=Path(e("FALCO_ETC", "/etc/falco")),
             tetragon_etc=Path(e("TETRAGON_ETC", "/etc/tetragon")),
+            apt_sources=Path(e("SPICEALERT_APT_SOURCES", "/etc/apt/sources.list.d")),
+            keyrings=Path(e("SPICEALERT_KEYRINGS", "/usr/share/keyrings")),
         )
 
     @property

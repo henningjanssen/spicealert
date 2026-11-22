@@ -36,7 +36,7 @@ spicealert writes rules for the files you watch and reports every read by a prog
 
 ```sh
 sudo spicealert install falco      # Falco's signed apt repo, modern eBPF probe
-sudo spicealert install tetragon   # or: Tetragon release tarball; can also block
+sudo spicealert install tetragon   # or: pinned Tetragon release (sha256-checked); can also block
 spicealert doctor
 ```
 
@@ -172,6 +172,11 @@ sudo apt purge spicealert    # also removes spicealert's rules and state
 ```
 
 Rules you made in the OpenSnitch UI are never touched. OpenSnitch itself stays installed. To remove it as well, run `sudo apt purge opensnitch python3-opensnitch-ui`.
+
+Purging also removes spicealert's Falco and Tetragon files, but not the engines. To remove them:
+
+- Falco: `sudo apt purge falco`, then `sudo rm /etc/apt/sources.list.d/falcosecurity.list /usr/share/keyrings/falco-archive-keyring.gpg`.
+- Tetragon: run `uninstall.sh` from the same release tarball, as Tetragon's docs describe.
 
 ## Contributing
 

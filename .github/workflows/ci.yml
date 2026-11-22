@@ -66,7 +66,7 @@ jobs:
           sudo spicealert analyze
           sudo journalctl -t spicealert --no-pager | grep "in docker:ci-web"
           sudo rm /etc/spicealert/conf.d/90-ci.toml && sudo spicealert apply
-
+      - name: reinstall keeps rules
         run: |
           before=$(ls /etc/opensnitchd/rules | sort)
           sudo apt-get install -y --reinstall ./dist/spicealert_*_all.deb
@@ -77,3 +77,48 @@ jobs:
           test -f /etc/opensnitchd/rules/mine.json
           ! ls /etc/opensnitchd/rules/spicealert-* 2>/dev/null
           ! grep -q "spicealert:" /etc/opensnitchd/system-fw.json
+
+  smoke-files:
+    # Real engines on a real kernel (BTF, eBPF): a watched read must become a finding.
+    runs-on: ubuntu-24.04
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [falco, tetragon]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: uv sync --locked
+      - run: uv run just package
+      - name: install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./dist/spicealert_*_all.deb
+          sudo spicealert install ${{ matrix.engine }}
+          spicealert doctor || true
+          grep -q 'files.engine = "${{ matrix.engine }}"' /etc/spicealert/conf.d/50-local.toml
+      - name: untrusted read is reported, trusted read is not
+        run: |
+          echo 'files.block = [{ name = "ci", program = "/usr/bin/head", watch = ["shadow"] }]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
+          sudo spicealert apply
+          sleep 15 # engine reload
+          sudo journalctl -n0 >/dev/null
+          sudo spicealert analyze # sets the cursor
+          sudo cat /etc/shadow >/dev/null
+          sudo passwd -S root >/dev/null # login preset: trusted
+          if [ "${{ matrix.engine }}" = tetragon ]; then
+            ! sudo head -c1 /etc/shadow # blocked: permission denied
+          else
+            sudo head -c1 /etc/shadow >/dev/null
+          fi
+          sleep 5
+          sudo spicealert analyze
+          sudo journalctl -t spicealert --no-pager
+          sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/cat (uid 0) .* /etc/shadow \[spicealert-shadow\]'
+          sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/head .*\[spicealert-block-ci\]'
+          ! sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/passwd'
+      - name: purge removes engine files
+        run: |
+          sudo apt-get purge -y spicealert
+          ! ls /etc/falco/rules.d/spicealert.yaml /etc/tetragon/tetragon.tp.d/spicealert-*.yaml 2>/dev/null

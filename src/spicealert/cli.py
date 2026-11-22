@@ -83,6 +83,8 @@ def build_parser() -> argparse.ArgumentParser:
         )
     fsub.add_parser("unexclude", help="stop trusting a program").add_argument("item")
     fsub.add_parser("unblock", help="remove a block by name").add_argument("item", metavar="name")
+    i = sub.add_parser("install", help="install a file-access engine and switch to it (root)")
+    i.add_argument("engine", choices=["falco", "tetragon"])
     sub.add_parser("update", help="refresh blocklists from source plugins (root)")
     sub.add_parser("analyze", help="run analyzer plugins on new connections (root)")
     sub.add_parser("status", help="show what spicealert is doing")
@@ -168,6 +170,8 @@ def dispatch(  # noqa: PLR0912 one case per subcommand
         case "net":
             add = args.net_command == "exclude"
             return commands.cmd_exclude(paths, exclude_item(args), args.user, argv, add=add)
+        case "install":
+            return commands.cmd_install(paths, args.engine, argv)
         case "update":
             return commands.cmd_update(paths)
         case "analyze":

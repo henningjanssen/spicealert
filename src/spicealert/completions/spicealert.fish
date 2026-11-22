@@ -14,6 +14,7 @@ complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_su
 complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_subcommand_from block' -l except -r
 complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_subcommand_from unexclude' -a '(spicealert __complete files-excluded)'
 complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_subcommand_from unblock' -a '(spicealert __complete files-blocked)'
+complete -c spicealert -n '__fish_seen_subcommand_from install' -a 'falco tetragon'
 complete -c spicealert -n '__fish_seen_subcommand_from autocomplete' -a '(spicealert __complete shells)'
 complete -c spicealert -n '__fish_seen_subcommand_from validate' -F
 complete -c spicealert -n '__fish_seen_subcommand_from apply' -l for-user -r -d 'apply one user layer'

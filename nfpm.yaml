@@ -18,6 +18,7 @@ depends:
   - util-linux
 recommends:
   - libnotify-bin
+  - gpg # verifies Falco's signing key in `spicealert install falco`
 suggests:
   - geoip-bin
   - geoip-database

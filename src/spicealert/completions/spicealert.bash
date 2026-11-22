@@ -41,6 +41,7 @@ _spicealert() {
       ;;
     files-unexclude) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete files-excluded)" -- "$cur") ;;
     files-unblock) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete files-blocked)" -- "$cur") ;;
+    install) mapfile -t COMPREPLY < <(compgen -W "falco tetragon" -- "$cur") ;;
     autocomplete) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete shells)" -- "$cur") ;;
     validate) mapfile -t COMPREPLY < <(compgen -f -W "--user" -- "$cur") ;;
     apply) [[ $prev != --for-user ]] && mapfile -t COMPREPLY < <(compgen -W "--for-user" -- "$cur") ;;
