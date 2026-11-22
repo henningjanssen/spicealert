@@ -16,6 +16,8 @@ depends:
   - python3 (>= 3.12)
   - curl
   - util-linux
+conflicts:
+  - netalert # predecessor; both would manage the same OpenSnitch files
 recommends:
   - libnotify-bin
   - gpg # verifies Falco's signing key in `spicealert install falco`
