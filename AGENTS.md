@@ -64,5 +64,6 @@ mise exec -- uv run just package
 ```
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(rules): …`, `fix: …`, `docs: …`); the commit-msg hook checks this.
+- Dependency updates come from Renovate (`renovate.json`, ADR 0018). Check a config change with `npx --package renovate@<pinned> -- renovate-config-validator --strict renovate.json`.
 - For a decision that someone could reasonably have made differently, add an ADR (copy `docs/adr/0000-template.md`).
 - Keep the docs in sync with your change: README for users, this file for contributors.

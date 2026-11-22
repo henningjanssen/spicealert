@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:best-practices"],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "minimumReleaseAge": "14 days",
+  "lockFileMaintenance": {"enabled": true, "schedule": ["before 6am on monday"]},
+  "schedule": ["before 6am on monday"],
+  "packageRules": [
+    {
+      "description": "Dev tools from PyPI: one PR for minor and patch",
+      "matchManagers": ["pep621", "mise"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "dev tools"
+    },
+    {
+      "description": "CI: ci(deps) commits, one PR",
+      "matchManagers": ["github-actions"],
+      "semanticCommitType": "ci",
+      "groupName": "github actions"
+    },
+    {
+      "description": "Observe stack images: one PR, tag and digest together",
+      "matchManagers": ["quadlet"],
+      "groupName": "observe images"
+    },
+    {
+      "description": "Tetragon: the PR must also update TETRAGON_SHA256 (just tetragon-digests)",
+      "matchDepNames": ["cilium/tetragon"],
+      "prBodyNotes": ["Run `uv run just tetragon-digests {{newVersion}}` and paste the output into `TETRAGON_SHA256` in `src/spicealert/install.py`, or the smoke test fails."]
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tetragon release installed by `spicealert install tetragon`",
+      "managerFilePatterns": ["/^src/spicealert/install\\.py$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nTETRAGON_VERSION = \"(?<currentValue>[^\"]+)\""],
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Grafana's VictoriaLogs datasource plugin",
+      "managerFilePatterns": ["/^share/observe/quadlets/spicealert-grafana\\.container$/"],
+      "matchStrings": ["GF_PLUGINS_PREINSTALL_SYNC=(?<depName>[a-z0-9-]+)@(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "custom.grafana-plugins"
+    }
+  ],
+  "customDatasources": {
+    "grafana-plugins": {
+      "defaultRegistryUrlTemplate": "https://grafana.com/api/plugins/{{packageName}}/versions",
+      "transformTemplates": ["{\"releases\": [items.{\"version\": version, \"releaseTimestamp\": createdAt}]}"]
+    }
+  }
+}

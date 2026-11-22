@@ -1,6 +1,6 @@
 # 0010: Pin everything exactly; Dependabot for updates
 
-- Status: accepted
+- Status: superseded by 0018 (pinning stays, Renovate replaces Dependabot)
 - Date: 2026-11-22
 
 ## Context
