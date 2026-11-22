@@ -47,12 +47,12 @@ spicealert status
 
 | I want to…                              | Command                                      |
 |-----------------------------------------|----------------------------------------------|
-| stop popups for a program, for everyone | `spicealert exclude firefox` (preset) or `spicealert exclude /opt/app/bin/app` |
-| …only for my own user                   | `spicealert exclude --user firefox`            |
-| …only for some hosts and/or ports       | `spicealert exclude thunderbird --port 993 --port 465` or `spicealert exclude /usr/bin/curl --host api.github.com --host '*.githubusercontent.com'` |
-| get popups for it again                 | `spicealert unexclude firefox` (removes all its exclusions) |
-| never be asked, only log                | `spicealert mode passive`                      |
-| deny when I don't answer a popup        | `spicealert mode strict`                       |
+| stop popups for a program, for everyone | `spicealert net exclude firefox` (preset) or `spicealert net exclude /opt/app/bin/app` |
+| …only for my own user                   | `spicealert net exclude --user firefox`            |
+| …only for some hosts and/or ports       | `spicealert net exclude thunderbird --port 993 --port 465` or `spicealert net exclude /usr/bin/curl --host api.github.com --host '*.githubusercontent.com'` |
+| get popups for it again                 | `spicealert net unexclude firefox` (removes all its exclusions) |
+| never be asked, only log                | `spicealert net mode passive`                      |
+| deny when I don't answer a popup        | `spicealert net mode strict`                       |
 | see the effective configuration         | `spicealert config`                            |
 | check config files after editing        | `spicealert validate`                          |
 | refresh blocklists now                  | `sudo spicealert update`                       |
@@ -67,8 +67,8 @@ Files are read in this order; later ones win:
 
 1. `/usr/share/spicealert/defaults.toml`: shipped defaults. Don't edit this file.
 2. `/etc/spicealert/spicealert.toml`: your main file.
-3. `/etc/spicealert/conf.d/*.toml`: drop-ins, in name order. `spicealert exclude` and `spicealert mode` write `50-local.toml`.
-4. `~/.config/spicealert/spicealert.toml` and `~/.config/spicealert/conf.d/*.toml`: per user. Only `popup_timeout`, `notify` and `exclude` are allowed here. Your exclusions only apply to programs running as you.
+3. `/etc/spicealert/conf.d/*.toml`: drop-ins, in name order. `spicealert net exclude` and `spicealert net mode` write `50-local.toml`.
+4. `~/.config/spicealert/spicealert.toml` and `~/.config/spicealert/conf.d/*.toml`: per user. Only `notify`, `net.popup_timeout` and `net.exclude` are allowed here. Your exclusions only apply to programs running as you.
 
 Lists add up across files. `"!name"` removes an entry that an earlier file added, and an empty list (`exclude = []`) clears everything set before it.
 
@@ -78,7 +78,14 @@ A narrowed exclusion (a table) is silent only when **all** its conditions match:
 - `*.example.com` matches `example.com` and every subdomain of it.
 - Hosts are only known when OpenSnitch saw the DNS answer. A connection to a bare IP doesn't match a `hosts` condition.
 
+Settings are grouped into tables: `[net]` for network monitoring, shared settings at the top. `net.mode = "strict"` is the same as `mode = "strict"` under `[net]`.
+
 ```toml
+analyzers = ["blocklist-hits", "rare-port"]
+notify = "desktop"             # desktop | none
+notify_users = ["@sudo"]       # users or @groups that get desktop notifications
+
+[net]
 mode = "popup"                 # popup | passive | strict
 popup_timeout = 30             # seconds a popup waits
 exclude = [
@@ -87,9 +94,6 @@ exclude = [
   { program = "/usr/bin/curl", hosts = ["api.github.com", "*.githubusercontent.com"] },
 ]
 sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
-analyzers = ["blocklist-hits", "rare-port"]
-notify = "desktop"             # desktop | none
-notify_users = ["@sudo"]       # users or @groups that get desktop notifications
 forward_interfaces = ["docker0", "br-*", "podman*", "cni-podman*", "virbr*", "lxdbr*"]
                                # bridges whose traffic is intercepted; [] = this host only
 ```

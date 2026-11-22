@@ -44,11 +44,11 @@ jobs:
       - name: exclusions
         run: |
           echo '{"name":"mine","enabled":true,"action":"allow","duration":"always","operator":{"type":"simple","operand":"process.path","data":"/usr/bin/true"}}' | sudo tee /etc/opensnitchd/rules/mine.json
-          sudo spicealert exclude chromium
+          sudo spicealert net exclude chromium
           test -f /etc/opensnitchd/rules/spicealert-allow-chromium.json
           sudo useradd -m tester
           sudo -u tester mkdir -p ~tester/.config/spicealert
-          echo 'exclude = ["firefox"]' | sudo -u tester tee ~tester/.config/spicealert/spicealert.toml
+          echo 'net.exclude = ["firefox"]' | sudo -u tester tee ~tester/.config/spicealert/spicealert.toml
           sudo spicealert apply --for-user "$(id -u tester)"
           test -f "/etc/opensnitchd/rules/spicealert-u$(id -u tester)-allow-firefox.json"
       - name: docker traffic is intercepted, blocked and attributed
@@ -58,7 +58,7 @@ jobs:
           ip=$(getent ahostsv4 example.com | awk 'NR==1 {print $1}')
           printf '#!/bin/sh\necho %s\n' "$ip" | sudo tee /etc/spicealert/sources.d/ci-test.sh
           sudo chmod +x /etc/spicealert/sources.d/ci-test.sh
-          echo 'sources = ["ci-test"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
+          echo 'net.sources = ["ci-test"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
           sudo spicealert apply && sudo spicealert update
           sleep 8 # the daemon re-reads list directories every 4s
           ! sudo docker exec ci-web wget -q -T 5 -O /dev/null "http://$ip/"

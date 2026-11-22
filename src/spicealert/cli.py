@@ -27,11 +27,13 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("apply", help="generate OpenSnitch rules and config (root)")
     a.add_argument("--for-user", type=int, metavar="UID", help="apply one user's layer only")
     sub.add_parser("user-init", help="set up your OpenSnitch UI settings and autostart")
+    n = sub.add_parser("net", help="network monitoring (OpenSnitch): exclusions, mode")
+    nsub = n.add_subparsers(dest="net_command", required=True, metavar="<command>")
     for name, help_ in (
         ("exclude", "stop alerting for a program"),
         ("unexclude", "alert for a program again"),
     ):
-        e = sub.add_parser(name, help=help_)
+        e = nsub.add_parser(name, help=help_)
         e.add_argument("item", help="preset name or absolute program path")
         e.add_argument("--user", action="store_true", help="only for your own user")
         if name == "exclude":
@@ -50,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
                 type=int,
                 help="only connections to this destination port; repeatable",
             )
-    m = sub.add_parser("mode", help="popup | passive | strict")
+    m = nsub.add_parser("mode", help="popup | passive | strict")
     m.add_argument("mode", choices=MODES)
     sub.add_parser("update", help="refresh blocklists from source plugins (root)")
     sub.add_parser("analyze", help="run analyzer plugins on new connections (root)")
@@ -112,12 +114,11 @@ def dispatch(args: argparse.Namespace, paths: Paths, argv: list[str], builtin: l
             return commands.cmd_apply(paths, args.for_user)
         case "user-init":
             return commands.cmd_user_init(paths)
-        case "exclude" | "unexclude":
-            return commands.cmd_exclude(
-                paths, exclude_item(args), args.user, argv, add=args.command == "exclude"
-            )
-        case "mode":
+        case "net" if args.net_command == "mode":
             return commands.cmd_mode(paths, args.mode, argv)
+        case "net":
+            add = args.net_command == "exclude"
+            return commands.cmd_exclude(paths, exclude_item(args), args.user, argv, add=add)
         case "update":
             return commands.cmd_update(paths)
         case "analyze":

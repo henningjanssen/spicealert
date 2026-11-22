@@ -86,7 +86,7 @@ Because deny rules return immediately, an exclusion can never hide a blocklist h
 ```mermaid
 flowchart LR
   A[defaults.toml] --> B[spicealert.toml] --> C[conf.d/*.toml<br/>lexical] --> D[user spicealert.toml] --> E[user conf.d/*.toml]
-  D -. only popup_timeout, notify, exclude .-> M
+  D -. only notify, net.popup_timeout, net.exclude .-> M
   C --> M[merged Config]
 ```
 

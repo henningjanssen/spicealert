@@ -77,10 +77,10 @@ def cmd_validate(paths: Paths, files: list[str], user: bool) -> int:
 
 def cmd_config(paths: Paths) -> int:
     cfg = _load(paths)
-    for key in [*config.SCHEMA, "user_exclude"]:
-        value = getattr(cfg, key)
-        origin = ", ".join(str(p) for p in cfg.origin.get(key, [])) or "built-in default"
-        print(f"{key} = {json.dumps(value)}  # {origin}")
+    for key in [*config.SCHEMA, "net.user_exclude"]:
+        field = "user_exclude" if key == "net.user_exclude" else config.attr(key)
+        origin = ", ".join(str(p) for p in cfg.origin.get(field, [])) or "built-in default"
+        print(f"{key} = {json.dumps(getattr(cfg, field))}  # {origin}")
     return 0
 
 
@@ -190,9 +190,9 @@ def cmd_exclude(
         return 0
     dropin = config.local_dropin(paths, user=user)
     if add:
-        config.edit_dropin(dropin, "exclude", add=item)
+        config.edit_dropin(dropin, "net.exclude", add=item)
     else:
-        config.edit_dropin(dropin, "exclude", remove=config.program_of(item))
+        config.edit_dropin(dropin, "net.exclude", remove=config.program_of(item))
     what = describe_exclude(item) if add else f"all exclusions of '{config.program_of(item)}'"
     print(f"{'added exclusion' if add else 'removed'} {what} in {dropin}")
     _apply_after_edit(paths, user)
@@ -203,7 +203,7 @@ def cmd_mode(paths: Paths, mode: str, argv: list[str]) -> int:
     if not env.is_root():
         _sudo_self(argv)
         return cmd_user_init(paths)  # the popup default lives in the user's UI settings
-    config.edit_dropin(config.local_dropin(paths, user=False), "mode", value=mode)
+    config.edit_dropin(config.local_dropin(paths, user=False), "net.mode", value=mode)
     print(f"mode set to {mode}")
     return cmd_apply(paths, None)
 
@@ -342,7 +342,7 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
                 firewall == "nftables" and paths.system_fw.exists(),
                 "container/VM traffic is intercepted (nftables system firewall)",
                 f'set "Firewall": "nftables" in {paths.daemon_config} and keep '
-                f"{paths.system_fw}; or set forward_interfaces = [] to monitor only this host",
+                f"{paths.system_fw}; or set net.forward_interfaces = [] to monitor only this host",
             )
         )
     problems = config.load(paths)[1]
@@ -404,6 +404,8 @@ def complete_words(paths: Paths, kind: str, builtin: list[str]) -> list[str]:
             return sorted(config.presets(paths))
         case "sources" | "analyzers":
             return sorted(config.plugins(paths, kind))
+        case "net":
+            return ["exclude", "unexclude", "mode"]
         case "modes":
             return list(config.MODES)
         case "shells":

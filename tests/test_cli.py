@@ -21,22 +21,22 @@ def root(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_validate_and_config(paths: Paths, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["validate"]) == 0
-    write(paths.etc / "spicealert.toml", 'mode = "nope"\n')
+    write(paths.etc / "spicealert.toml", 'net.mode = "nope"\n')
     assert cli.main(["validate"]) == 1
     assert "spicealert.toml:1: error" in capsys.readouterr().err
     assert cli.main(["validate", str(REPO / "share")]) == 0
     capsys.readouterr()
-    write(paths.etc / "spicealert.toml", "sources = []\n")
+    write(paths.etc / "spicealert.toml", "net.sources = []\n")
     assert cli.main(["validate", "--user", str(paths.etc)]) == 0  # only a warning
     assert "not allowed in a user config" in capsys.readouterr().err
 
 
 def test_config_shows_origin(paths: Paths, capsys: pytest.CaptureFixture[str]) -> None:
-    write(paths.etc / "spicealert.toml", 'mode = "strict"\n')
+    write(paths.etc / "spicealert.toml", 'net.mode = "strict"\n')
     assert cli.main(["config"]) == 0
     out = capsys.readouterr().out
     assert (
-        f'mode = "strict"  # {paths.share / "defaults.toml"}, {paths.etc / "spicealert.toml"}'
+        f'net.mode = "strict"  # {paths.share / "defaults.toml"}, {paths.etc / "spicealert.toml"}'
         in out
     )
 
@@ -44,7 +44,7 @@ def test_config_shows_origin(paths: Paths, capsys: pytest.CaptureFixture[str]) -
 @pytest.mark.usefixtures("root")
 def test_apply_writes_rules_and_daemon_config(paths: Paths) -> None:
     write(paths.daemon_config, '{"DefaultAction": "allow"}')
-    write(paths.etc / "spicealert.toml", 'mode = "strict"\nexclude = ["firefox"]\n')
+    write(paths.etc / "spicealert.toml", 'net.mode = "strict"\nnet.exclude = ["firefox"]\n')
     assert cli.main(["apply"]) == 0
     assert (paths.rules_dir / "spicealert-allow-firefox.json").exists()
     assert json.loads(paths.daemon_config.read_text())["DefaultAction"] == "deny"
@@ -53,7 +53,7 @@ def test_apply_writes_rules_and_daemon_config(paths: Paths) -> None:
 
 @pytest.mark.usefixtures("root")
 def test_apply_refuses_invalid_config(paths: Paths, capsys: pytest.CaptureFixture[str]) -> None:
-    write(paths.etc / "spicealert.toml", 'exclude = ["nope"]\n')
+    write(paths.etc / "spicealert.toml", 'net.exclude = ["nope"]\n')
     assert cli.main(["apply"]) == 1
     assert "nothing was changed" in capsys.readouterr().err
     assert not paths.rules_dir.exists() or not list(paths.rules_dir.iterdir())
@@ -66,26 +66,29 @@ def test_apply_needs_root(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None
 
 @pytest.mark.usefixtures("root")
 def test_apply_for_user(paths: Paths) -> None:
-    write(env.user_config_dir() / "spicealert.toml", 'exclude = ["thunderbird"]\n')
+    write(env.user_config_dir() / "spicealert.toml", 'net.exclude = ["thunderbird"]\n')
     assert cli.main(["apply", "--for-user", str(os.getuid())]) == 0
     assert (paths.rules_dir / f"spicealert-u{os.getuid()}-allow-thunderbird.json").exists()
 
 
 @pytest.mark.usefixtures("root")
 def test_exclude_unexclude_and_mode(paths: Paths) -> None:
-    assert cli.main(["exclude", "chromium"]) == 0
+    assert cli.main(["net", "exclude", "chromium"]) == 0
     assert (paths.rules_dir / "spicealert-allow-chromium.json").exists()
-    assert cli.main(["unexclude", "chromium"]) == 0
+    assert cli.main(["net", "unexclude", "chromium"]) == 0
     assert not (paths.rules_dir / "spicealert-allow-chromium.json").exists()
-    assert cli.main(["exclude", "nonsense"]) == 1
-    assert cli.main(["exclude", "/usr/bin/curl", "--host", "api.github.com", "--port", "443"]) == 0
+    assert cli.main(["net", "exclude", "nonsense"]) == 1
+    assert (
+        cli.main(["net", "exclude", "/usr/bin/curl", "--host", "api.github.com", "--port", "443"])
+        == 0
+    )
     (narrowed,) = paths.rules_dir.glob("spicealert-allow-usr-bin-curl-*.json")
     assert "dest.host" in narrowed.read_text()
-    assert cli.main(["exclude", "firefox", "--port", "0"]) == 1
-    assert cli.main(["unexclude", "/usr/bin/curl"]) == 0
+    assert cli.main(["net", "exclude", "firefox", "--port", "0"]) == 1
+    assert cli.main(["net", "unexclude", "/usr/bin/curl"]) == 0
     assert not list(paths.rules_dir.glob("spicealert-allow-usr-bin-curl*"))
-    assert cli.main(["mode", "passive"]) == 0
-    assert 'mode = "passive"' in (paths.etc / "conf.d" / "50-local.toml").read_text()
+    assert cli.main(["net", "mode", "passive"]) == 0
+    assert 'net.mode = "passive"' in (paths.etc / "conf.d" / "50-local.toml").read_text()
 
 
 def test_non_root_exclude_goes_through_sudo(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -97,10 +100,10 @@ def test_non_root_exclude_goes_through_sudo(paths: Paths, monkeypatch: pytest.Mo
         "run",
         lambda cmd, **_: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0),  # type: ignore[func-returns-value]
     )
-    assert cli.main(["exclude", "chromium"]) == 0
-    assert calls[0][0] == "sudo" and calls[0][-2:] == ["exclude", "chromium"]
+    assert cli.main(["net", "exclude", "chromium"]) == 0
+    assert calls[0][0] == "sudo" and calls[0][-3:] == ["net", "exclude", "chromium"]
     assert "--preserve-env=" in calls[0][1]
-    assert cli.main(["exclude", "--user", "firefox"]) == 0
+    assert cli.main(["net", "exclude", "--user", "firefox"]) == 0
     assert calls[1][-3:] == ["apply", "--for-user", str(os.getuid())]
     assert "firefox" in (env.user_config_dir() / "conf.d" / "50-local.toml").read_text()
 
@@ -124,7 +127,7 @@ def test_update_writes_lists(paths: Paths, monkeypatch: pytest.MonkeyPatch, root
     broken.chmod(0o755)
     write(
         paths.etc / "spicealert.toml",
-        'sources = ["!hagezi-tif-mini", "!feodo-ips", "!spamhaus-drop", "local", "broken"]\n',
+        'net.sources = ["!hagezi-tif-mini", "!feodo-ips", "!spamhaus-drop", "local", "broken"]\n',
     )
     monkeypatch.setattr(env, "is_root", lambda: False)  # don't drop privileges in the runner
     monkeypatch.setattr(commands, "_require_root", lambda _: None)
@@ -219,5 +222,5 @@ def test_non_root_without_sudo_fails_cleanly(
 ) -> None:
     monkeypatch.setattr(env, "is_root", lambda: False)
     monkeypatch.setattr(env, "which", lambda _c: None)
-    assert cli.main(["exclude", "chromium"]) == 1
+    assert cli.main(["net", "exclude", "chromium"]) == 1
     assert "as root" in capsys.readouterr().err

@@ -1,4 +1,4 @@
 Drop-in files (*.toml) in this directory are read in lexical order after
 /etc/spicealert/spicealert.toml. Use a number prefix to order them, e.g.
-10-blocklists.toml, 50-local.toml (written by `spicealert exclude/mode`),
+10-blocklists.toml, 50-local.toml (written by `spicealert net exclude/mode`),
 90-site.toml. Same keys as spicealert.toml.

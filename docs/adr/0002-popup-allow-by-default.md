@@ -9,7 +9,7 @@ A per-program firewall can ask about every new connection, block anything unknow
 
 ## Decision
 
-The default mode is `popup`: ask for each new program and destination pair that no rule covers, and allow the connection when the popup times out. `passive` (never ask) and `strict` (deny when unanswered) can be chosen with `spicealert mode`. Blocklisted destinations are always denied, whatever the mode.
+The default mode is `popup`: ask for each new program and destination pair that no rule covers, and allow the connection when the popup times out. `passive` (never ask) and `strict` (deny when unanswered) can be chosen with `spicealert net mode`. Blocklisted destinations are always denied, whatever the mode.
 
 ## Consequences
 

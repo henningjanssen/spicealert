@@ -39,7 +39,8 @@ spicealert is a thin layer over OpenSnitch 1.6 (Ubuntu package `opensnitch`). It
 
 ## How to…
 
-- **Add a subcommand:** add a parser in `cli.build_parser`, a `case` in `cli.dispatch`, and a `cmd_*` in `commands.py` that calls module functions. Completion picks it up via `__complete commands`. Add a test in `tests/test_cli.py`.
+- **Add a config key:** add the dotted name (`net.x`, top-level for shared keys) to `config.SCHEMA`, a field named `config.attr(key)` to `Config`, and a per-entry validator to `config.ENTRY_CHECKS` for lists of tables. Files use TOML tables (`[net]`); drop-ins written by commands use dotted keys.
+- **Add a subcommand:** add a parser in `cli.build_parser` (grouped ones under `net`), a `case` in `cli.dispatch`, and a `cmd_*` in `commands.py` that calls module functions. Completion picks it up via `__complete commands`. Add a test in `tests/test_cli.py`.
 - **Add an exclusion preset:** add `share/presets/exclude/<name>.toml` with `description` and `regex`. The regex must use syntax that is valid in both Go and Python and match the full `process.path`, anchored with `^…$`. Add the real paths to `tests/test_rules.py`.
 - **Add a source or analyzer:** read [docs/plugins.md](docs/plugins.md). Put it in `share/plugins/<kind>/`, make it executable, and add a test.
 - **Change OpenSnitch interaction:** check the 1.6 sources first. The formats in `rules.py`, `journal.py` and `opensnitch.py` cite the upstream files they mirror.

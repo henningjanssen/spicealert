@@ -9,7 +9,7 @@ OpenSnitch only queues the host's `mangle output` chain. Docker bridge container
 
 ## Decision
 
-- New system key `forward_interfaces`. By default it holds Docker, Podman, libvirt and LXD bridge names, and nft wildcards like `br-*` are allowed. `apply` writes three rules per pattern into OpenSnitch's `system-fw.json` (`inet mangle forward`), tagged `spicealert:`:
+- New system key `net.forward_interfaces`. By default it holds Docker, Podman, libvirt and LXD bridge names, and nft wildcards like `br-*` are allowed. `apply` writes three rules per pattern into OpenSnitch's `system-fw.json` (`inet mangle forward`), tagged `spicealert:`:
   1. accept traffic that stays on the bridge (container to container);
   2. queue UDP DNS answers going to the bridge, so the daemon can name destinations;
   3. queue new connections coming from the bridge.

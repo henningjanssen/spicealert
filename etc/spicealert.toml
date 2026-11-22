@@ -1,8 +1,12 @@
 # spicealert configuration. Drop-ins in conf.d/*.toml are read after this file,
-# your own ~/.config/spicealert/ after that (only popup_timeout, notify, exclude).
+# your own ~/.config/spicealert/ after that (only notify, net.popup_timeout, net.exclude).
 # Lists add up across files; write "!name" to remove an entry set earlier.
 # Check with: spicealert validate      See all values with: spicealert config
 
+# Extra analyzers (see /usr/share/spicealert/plugins/analyzers)
+# analyzers = ["blocklist-hits", "rare-port"]
+
+[net]
 # popup:   ask for new program/destination pairs, allow when unanswered
 # passive: never ask, allow and log everything
 # strict:  ask, deny when unanswered
@@ -16,6 +20,3 @@ exclude = [
   # { program = "thunderbird", ports = [993, 465] },
   # { program = "/usr/bin/curl", hosts = ["api.github.com", "*.githubusercontent.com"] },
 ]
-
-# Extra analyzers (see /usr/share/spicealert/plugins/analyzers)
-# analyzers = ["rare-port"]

@@ -8,16 +8,23 @@ _spicealert() {
     mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete commands)" -- "$cur")
     return
   fi
+  if [[ $cmd == net ]]; then
+    if [[ $COMP_CWORD -eq 2 ]]; then
+      mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete "$cmd")" -- "$cur")
+      return
+    fi
+    cmd=$cmd-${COMP_WORDS[2]}
+  fi
   case $cmd in
-    exclude)
+    net-exclude)
       [[ $cur == /* ]] && {
         mapfile -t COMPREPLY < <(compgen -f -- "$cur")
         return
       }
-      mapfile -t COMPREPLY < <(compgen -W "--user $(spicealert __complete presets)" -- "$cur")
+      mapfile -t COMPREPLY < <(compgen -W "--user --host --port $(spicealert __complete presets)" -- "$cur")
       ;;
-    unexclude) mapfile -t COMPREPLY < <(compgen -W "--user $(spicealert __complete excluded)" -- "$cur") ;;
-    mode) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete modes)" -- "$cur") ;;
+    net-unexclude) mapfile -t COMPREPLY < <(compgen -W "--user $(spicealert __complete excluded)" -- "$cur") ;;
+    net-mode) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete modes)" -- "$cur") ;;
     autocomplete) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete shells)" -- "$cur") ;;
     validate) mapfile -t COMPREPLY < <(compgen -f -W "--user" -- "$cur") ;;
     apply) [[ $prev != --for-user ]] && mapfile -t COMPREPLY < <(compgen -W "--for-user" -- "$cur") ;;

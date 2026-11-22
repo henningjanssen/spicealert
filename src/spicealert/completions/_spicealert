@@ -5,10 +5,18 @@ _spicealert() {
     compadd -- ${(f)"$(spicealert __complete commands)"}
     return
   fi
-  case $words[2] in
-    exclude) _alternatives "presets:preset:(${(f)"$(spicealert __complete presets)"})" 'files:program:_files' ;;
-    unexclude) compadd -- --user ${(f)"$(spicealert __complete excluded)"} ;;
-    mode) compadd -- ${(f)"$(spicealert __complete modes)"} ;;
+  local cmd=$words[2]
+  if [[ $cmd == net ]]; then
+    if (( CURRENT == 3 )); then
+      compadd -- ${(f)"$(spicealert __complete $cmd)"}
+      return
+    fi
+    cmd=$cmd-$words[3]
+  fi
+  case $cmd in
+    net-exclude) _alternatives "presets:preset:(${(f)"$(spicealert __complete presets)"})" 'files:program:_files' ;;
+    net-unexclude) compadd -- --user ${(f)"$(spicealert __complete excluded)"} ;;
+    net-mode) compadd -- ${(f)"$(spicealert __complete modes)"} ;;
     autocomplete) compadd -- ${(f)"$(spicealert __complete shells)"} ;;
     validate) _files ;;
     apply) compadd -- --for-user ;;

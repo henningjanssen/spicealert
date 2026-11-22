@@ -103,14 +103,14 @@ def test_apply_enables_forwarding(paths: Paths, monkeypatch: pytest.MonkeyPatch)
     assert cli.main(["apply"]) == 0
     assert json.loads(paths.daemon_config.read_text())["InterceptUnknown"] is True
     assert "intercept new connections from docker0" in paths.system_fw.read_text()
-    write(paths.etc / "spicealert.toml", "forward_interfaces = []\n")
+    write(paths.etc / "spicealert.toml", "net.forward_interfaces = []\n")
     assert cli.main(["apply"]) == 0
     assert json.loads(paths.daemon_config.read_text())["InterceptUnknown"] is False
     assert "spicealert:" not in paths.system_fw.read_text()
 
 
 def test_forward_interfaces_validation(paths: Paths) -> None:
-    write(paths.etc / "spicealert.toml", 'forward_interfaces = ["a b"]\n')
+    write(paths.etc / "spicealert.toml", 'net.forward_interfaces = ["a b"]\n')
     _, problems = config.load(paths)
     assert any("interface names" in p.message for p in config.errors(problems))
 

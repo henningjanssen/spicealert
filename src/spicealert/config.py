@@ -1,5 +1,7 @@
 """Layered TOML configuration: discovery, validation, merge and the drop-in writer.
 
+Keys live in tables ([net], later [files]); internally they are dotted ("net.mode").
+
 Layers, later wins:
   1. <share>/defaults.toml
   2. <etc>/spicealert.toml
@@ -34,16 +36,34 @@ class Key:
 
 
 SCHEMA: dict[str, Key] = {
-    "mode": Key(str, user=False, choices=MODES),
-    "popup_timeout": Key(int, user=True),
-    "exclude": Key(list, user=True),
-    "sources": Key(list, user=False),
-    "analyzers": Key(list, user=False),
     "notify": Key(str, user=True, choices=NOTIFY),
     "notify_users": Key(list, user=False),
-    "forward_interfaces": Key(list, user=False),
+    "analyzers": Key(list, user=False),
+    "net.mode": Key(str, user=False, choices=MODES),
+    "net.popup_timeout": Key(int, user=True),
+    "net.exclude": Key(list, user=True),
+    "net.sources": Key(list, user=False),
+    "net.forward_interfaces": Key(list, user=False),
 }
+SECTIONS = sorted({k.split(".")[0] for k in SCHEMA if "." in k})
 LIST_KEYS = tuple(k for k, v in SCHEMA.items() if v.type is list)
+
+
+def attr(key: str) -> str:
+    """Config field of a dotted key: net keys keep netalert's names, others get a prefix."""
+    return key.removeprefix("net.").replace(".", "_")
+
+
+def flatten(data: dict[str, Any]) -> dict[str, Any]:
+    """{"net": {"mode": x}} -> {"net.mode": x}; non-section keys stay as they are."""
+    flat: dict[str, Any] = {}
+    for key, value in data.items():
+        if key in SECTIONS and isinstance(value, dict):
+            flat |= {f"{key}.{k}": v for k, v in value.items()}
+        else:
+            flat[key] = value
+    return flat
+
 
 # An exclusion is a program (preset name or absolute path), optionally narrowed to
 # destinations: {program = "...", hosts = ["a.example", "*.b.example"], ports = [443]}
@@ -148,8 +168,48 @@ _TOML_LINE = re.compile(r"at line (\d+)")
 
 
 def _line_of(text: str, key: str) -> int:
+    """Line of `key` written dotted (net.mode = ...) or inside its [table]."""
+    section, _, sub = key.rpartition(".")
+    start = 0
     m = re.search(rf"^\s*{re.escape(key)}\s*=", text, re.MULTILINE)
+    if not m and section:
+        header = re.search(rf"^\s*\[{re.escape(section)}\]", text, re.MULTILINE)
+        start = header.end() if header else 0
+    if not m:
+        m = re.compile(rf"^\s*{re.escape(sub)}\s*=", re.MULTILINE).search(text, start)
     return text.count("\n", 0, m.start()) + 1 if m else 1
+
+
+def _iface_error(item: object) -> str | None:
+    if isinstance(item, str) and _IFACE.match(item):
+        return None
+    return (
+        "'net.forward_interfaces' must be interface names, optionally ending in '*' (e.g. \"br-*\")"
+    )
+
+
+# Per-entry validators of list keys; other lists must hold non-empty strings.
+ENTRY_CHECKS = {"net.exclude": exclude_error, "net.forward_interfaces": _iface_error}
+
+
+def value_error(key: str, spec: Key, value: object) -> str | None:
+    """Why `value` is not acceptable for `key`, or None."""
+    # bool is an int subclass in Python; reject it explicitly
+    if not isinstance(value, spec.type) or isinstance(value, bool):
+        return f"'{key}' must be {spec.type.__name__}"
+    if isinstance(value, list):
+        check = ENTRY_CHECKS.get(key)
+        for item in value:
+            if check:
+                if err := check(item):
+                    return err
+            elif not isinstance(item, str) or not item:
+                return f"'{key}' must be a list of non-empty strings"
+    if spec.choices and value not in spec.choices:
+        return f"'{key}' must be one of {', '.join(spec.choices)}"
+    if key == "net.popup_timeout" and isinstance(value, int) and not 1 <= value <= 3600:
+        return "'net.popup_timeout' must be 1..3600 seconds"
+    return None
 
 
 def parse_file(path: Path, *, user: bool) -> tuple[Layer | None, list[Problem]]:
@@ -166,48 +226,20 @@ def parse_file(path: Path, *, user: bool) -> tuple[Layer | None, list[Problem]]:
 
     problems: list[Problem] = []
     clean: dict[str, Any] = {}
-    for key, value in data.items():
+    for key, value in flatten(data).items():
         line = _line_of(text, key)
         spec = SCHEMA.get(key)
+        if key in SECTIONS:
+            problems.append(Problem(path, line, f"'{key}' must be a table ([{key}])"))
+            continue
         if spec is None:
             problems.append(Problem(path, line, f"unknown key '{key}'"))
             continue
         if user and not spec.user:
             problems.append(Problem(path, line, f"'{key}' is not allowed in a user config", True))
             continue
-        # bool is an int subclass in Python; reject it explicitly
-        if not isinstance(value, spec.type) or isinstance(value, bool):
-            want = spec.type.__name__
-            problems.append(Problem(path, line, f"'{key}' must be {want}"))
-            continue
-        if key == "exclude" and isinstance(value, list):
-            if bad := next((err for v in value if (err := exclude_error(v))), None):
-                problems.append(Problem(path, line, bad))
-                continue
-        elif (
-            key == "forward_interfaces"
-            and isinstance(value, list)
-            and not all(isinstance(v, str) and _IFACE.match(v) for v in value)
-        ):
-            problems.append(
-                Problem(
-                    path,
-                    line,
-                    "'forward_interfaces' must be interface names, "
-                    "optionally ending in '*' (e.g. \"br-*\")",
-                )
-            )
-            continue
-        elif isinstance(value, list) and not all(isinstance(v, str) and v for v in value):
-            problems.append(Problem(path, line, f"'{key}' must be a list of non-empty strings"))
-            continue
-        if spec.choices and value not in spec.choices:
-            problems.append(
-                Problem(path, line, f"'{key}' must be one of {', '.join(spec.choices)}")
-            )
-            continue
-        if key == "popup_timeout" and isinstance(value, int) and not 1 <= value <= 3600:
-            problems.append(Problem(path, line, "'popup_timeout' must be 1..3600 seconds"))
+        if err := value_error(key, spec, value):
+            problems.append(Problem(path, line, err))
             continue
         clean[key] = value
     return Layer(path, clean, user), problems
@@ -217,7 +249,7 @@ def merge(layers: list[Layer]) -> Config:
     cfg = Config()
     for layer in layers:
         for key, value in layer.data.items():
-            target = "user_exclude" if layer.user and key == "exclude" else key
+            target = "user_exclude" if layer.user and key == "net.exclude" else attr(key)
             cfg.origin.setdefault(target, []).append(layer.path)
             if key in LIST_KEYS:
                 current: list[Exclude] = getattr(cfg, target)
@@ -356,7 +388,7 @@ def _toml_value(value: Any) -> str:
 
 def dump_toml(data: dict[str, Any]) -> str:
     """Write the flat TOML spicealert's own drop-ins need: scalars, lists, inline tables."""
-    lines = ["# Managed by `spicealert exclude/mode`. Edits are kept, comments are not."]
+    lines = ["# Managed by `spicealert net/files` commands. Edits are kept, comments are not."]
     lines += [f"{key} = {_toml_value(value)}" for key, value in data.items()]
     return "\n".join(lines) + "\n"
 
@@ -378,7 +410,7 @@ def edit_dropin(
     Entries are applied in order when merging, so removal appends a "!name"
     tombstone (also hiding entries from earlier layers) and a later add wins again.
     """
-    data: dict[str, Any] = tomllib.loads(path.read_text()) if path.exists() else {}
+    data: dict[str, Any] = flatten(tomllib.loads(path.read_text())) if path.exists() else {}
     if value is not None:
         data[key] = value
     else:
