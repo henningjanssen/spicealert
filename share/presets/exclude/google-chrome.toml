@@ -1,0 +1,2 @@
+description = "Google Chrome (deb)"
+regex = '^/opt/google/chrome/chrome$'

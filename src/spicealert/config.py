@@ -1,0 +1,395 @@
+"""Layered TOML configuration: discovery, validation, merge and the drop-in writer.
+
+Layers, later wins:
+  1. <share>/defaults.toml
+  2. <etc>/spicealert.toml
+  3. <etc>/conf.d/*.toml           (lexical order)
+  4. <user config>/spicealert.toml, <user config>/conf.d/*.toml   (whitelisted keys only)
+
+Scalars override. Lists accumulate; an entry "!name" removes "name"; an empty list
+clears everything set before it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from spicealert.env import Paths, user_config_dir
+
+MODES = ("popup", "passive", "strict")
+NOTIFY = ("desktop", "none")
+
+
+@dataclass(frozen=True)
+class Key:
+    type: type
+    user: bool  # allowed in the user layer
+    choices: tuple[str, ...] = ()
+
+
+SCHEMA: dict[str, Key] = {
+    "mode": Key(str, user=False, choices=MODES),
+    "popup_timeout": Key(int, user=True),
+    "exclude": Key(list, user=True),
+    "sources": Key(list, user=False),
+    "analyzers": Key(list, user=False),
+    "notify": Key(str, user=True, choices=NOTIFY),
+    "notify_users": Key(list, user=False),
+    "forward_interfaces": Key(list, user=False),
+}
+LIST_KEYS = tuple(k for k, v in SCHEMA.items() if v.type is list)
+
+# An exclusion is a program (preset name or absolute path), optionally narrowed to
+# destinations: {program = "...", hosts = ["a.example", "*.b.example"], ports = [443]}
+Exclude = str | dict[str, Any]
+EXCLUDE_KEYS = {"program", "hosts", "ports"}
+_IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}\*?$")  # Linux IFNAMSIZ; trailing * = prefix
+_HOST = re.compile(r"^(\*\.)?([a-z0-9_-]+\.)*[a-z0-9_-]+$")
+
+
+def program_of(item: Exclude) -> str:
+    return item if isinstance(item, str) else str(item["program"])
+
+
+def exclude_error(item: object) -> str | None:
+    """Why an exclude entry is malformed, or None. References are checked separately."""
+    if isinstance(item, str):
+        return None if item else "exclude entries must not be empty"
+    if not isinstance(item, dict):
+        return "exclude entries must be strings or tables"
+    if not isinstance(item.get("program"), str) or not item["program"]:
+        return "an exclude table needs 'program' (preset name or absolute path)"
+    if unknown := set(item) - EXCLUDE_KEYS:
+        return f"unknown exclude key(s): {', '.join(sorted(unknown))}"
+    hosts, ports = item.get("hosts", []), item.get("ports", [])
+    if not isinstance(hosts, list) or not all(isinstance(h, str) and _HOST.match(h) for h in hosts):
+        return "'hosts' must be a list of host names, optionally starting with '*.'"
+    if not isinstance(ports, list) or not all(
+        isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 65535 for n in ports
+    ):
+        return "'ports' must be a list of port numbers 1..65535"
+    if not hosts and not ports:
+        return "an exclude table needs 'hosts' and/or 'ports' (else use the plain name)"
+    return None
+
+
+@dataclass(frozen=True)
+class Problem:
+    path: Path
+    line: int
+    message: str
+    warning: bool = False
+
+    def __str__(self) -> str:
+        kind = "warning" if self.warning else "error"
+        return f"{self.path}:{self.line}: {kind}: {self.message}"
+
+
+@dataclass(frozen=True)
+class Layer:
+    path: Path
+    data: dict[str, Any]
+    user: bool
+
+
+@dataclass
+class Config:
+    mode: str = "popup"
+    popup_timeout: int = 30
+    exclude: list[Exclude] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
+    analyzers: list[str] = field(default_factory=list)
+    notify: str = "desktop"
+    notify_users: list[str] = field(default_factory=list)
+    forward_interfaces: list[str] = field(default_factory=list)
+    user_exclude: list[Exclude] = field(default_factory=list)  # user layer, uid-scoped
+    origin: dict[str, list[Path]] = field(default_factory=dict)
+
+
+# --- discovery --------------------------------------------------------------------------
+
+
+def _dir_layer(base: Path, main: str) -> list[Path]:
+    files = [base / main] if (base / main).is_file() else []
+    return files + sorted((base / "conf.d").glob("*.toml"))
+
+
+def system_files(paths: Paths) -> list[Path]:
+    defaults = paths.share / "defaults.toml"
+    return ([defaults] if defaults.is_file() else []) + _dir_layer(paths.etc, "spicealert.toml")
+
+
+def user_files(uid: int | None = None, *, trusted: bool = True) -> tuple[list[Path], list[Problem]]:
+    """Files of a user's layer. When root reads another user's files (trusted=False),
+    symlinks and files not owned by that user are skipped."""
+    files = _dir_layer(user_config_dir(uid), "spicealert.toml")
+    if trusted:
+        return files, []
+    want = os.getuid() if uid is None else uid
+    ok, problems = [], []
+    for f in files:
+        st = f.lstat()
+        if f.is_symlink() or st.st_uid != want:
+            problems.append(Problem(f, 1, "skipped: symlink or not owned by the user", True))
+        else:
+            ok.append(f)
+    return ok, problems
+
+
+# --- parsing and validation -------------------------------------------------------------
+
+_TOML_LINE = re.compile(r"at line (\d+)")
+
+
+def _line_of(text: str, key: str) -> int:
+    m = re.search(rf"^\s*{re.escape(key)}\s*=", text, re.MULTILINE)
+    return text.count("\n", 0, m.start()) + 1 if m else 1
+
+
+def parse_file(path: Path, *, user: bool) -> tuple[Layer | None, list[Problem]]:
+    try:
+        text = path.read_text()
+    except OSError as e:
+        return None, [Problem(path, 1, f"cannot read: {e.strerror}")]
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        m = _TOML_LINE.search(str(e))
+        line = int(m.group(1)) if m else (text.count("\n") or 1)  # "at end of document"
+        return None, [Problem(path, line, f"invalid TOML: {e}")]
+
+    problems: list[Problem] = []
+    clean: dict[str, Any] = {}
+    for key, value in data.items():
+        line = _line_of(text, key)
+        spec = SCHEMA.get(key)
+        if spec is None:
+            problems.append(Problem(path, line, f"unknown key '{key}'"))
+            continue
+        if user and not spec.user:
+            problems.append(Problem(path, line, f"'{key}' is not allowed in a user config", True))
+            continue
+        # bool is an int subclass in Python; reject it explicitly
+        if not isinstance(value, spec.type) or isinstance(value, bool):
+            want = spec.type.__name__
+            problems.append(Problem(path, line, f"'{key}' must be {want}"))
+            continue
+        if key == "exclude" and isinstance(value, list):
+            if bad := next((err for v in value if (err := exclude_error(v))), None):
+                problems.append(Problem(path, line, bad))
+                continue
+        elif (
+            key == "forward_interfaces"
+            and isinstance(value, list)
+            and not all(isinstance(v, str) and _IFACE.match(v) for v in value)
+        ):
+            problems.append(
+                Problem(
+                    path,
+                    line,
+                    "'forward_interfaces' must be interface names, "
+                    "optionally ending in '*' (e.g. \"br-*\")",
+                )
+            )
+            continue
+        elif isinstance(value, list) and not all(isinstance(v, str) and v for v in value):
+            problems.append(Problem(path, line, f"'{key}' must be a list of non-empty strings"))
+            continue
+        if spec.choices and value not in spec.choices:
+            problems.append(
+                Problem(path, line, f"'{key}' must be one of {', '.join(spec.choices)}")
+            )
+            continue
+        if key == "popup_timeout" and isinstance(value, int) and not 1 <= value <= 3600:
+            problems.append(Problem(path, line, "'popup_timeout' must be 1..3600 seconds"))
+            continue
+        clean[key] = value
+    return Layer(path, clean, user), problems
+
+
+def merge(layers: list[Layer]) -> Config:
+    cfg = Config()
+    for layer in layers:
+        for key, value in layer.data.items():
+            target = "user_exclude" if layer.user and key == "exclude" else key
+            cfg.origin.setdefault(target, []).append(layer.path)
+            if key in LIST_KEYS:
+                current: list[Exclude] = getattr(cfg, target)
+                if not value:  # an explicit empty list clears what earlier layers set
+                    current.clear()
+                for item in value:
+                    if isinstance(item, str) and item.startswith("!"):
+                        current[:] = [x for x in current if program_of(x) != item[1:]]
+                    elif item not in current:
+                        current.append(item)
+            else:
+                setattr(cfg, target, value)
+    return cfg
+
+
+def load(
+    paths: Paths, *, uid: int | None = None, with_user: bool = True, trusted: bool = True
+) -> tuple[Config, list[Problem]]:
+    """Merge all layers and validate references. Errors are non-warning Problems."""
+    layers: list[Layer] = []
+    problems: list[Problem] = []
+    files = [(f, False) for f in system_files(paths)]
+    if with_user:
+        ufiles, skipped = user_files(uid, trusted=trusted)
+        problems += skipped
+        files += [(f, True) for f in ufiles]
+    for f, is_user in files:
+        layer, probs = parse_file(f, user=is_user)
+        problems += probs
+        if layer:
+            layers.append(layer)
+    cfg = merge(layers)
+    problems += check_refs(cfg, paths)
+    return cfg, problems
+
+
+def errors(problems: list[Problem]) -> list[Problem]:
+    return [p for p in problems if not p.warning]
+
+
+# --- references: presets and plugins ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Preset:
+    name: str
+    regex: str
+    description: str
+
+
+def preset_dirs(paths: Paths) -> list[Path]:
+    return [paths.etc / "presets" / "exclude", paths.share / "presets" / "exclude"]
+
+
+def presets(paths: Paths) -> dict[str, Path]:
+    found: dict[str, Path] = {}
+    for d in reversed(preset_dirs(paths)):  # /etc overrides shipped presets
+        for f in sorted(d.glob("*.toml")):
+            found[f.stem] = f
+    return found
+
+
+def load_preset(path: Path) -> Preset:
+    data = tomllib.loads(path.read_text())
+    regex, desc = data.get("regex"), data.get("description", "")
+    if not isinstance(regex, str) or not isinstance(desc, str):
+        raise ValueError(f"{path}: preset needs a string 'regex' (and optional 'description')")
+    re.compile(regex)  # raises re.error
+    return Preset(path.stem, regex, desc)
+
+
+def check_preset(path: Path) -> list[Problem]:
+    try:
+        load_preset(path)
+    except (OSError, ValueError, re.error) as e:  # TOMLDecodeError is a ValueError
+        return [Problem(path, 1, f"invalid preset: {e}")]
+    return []
+
+
+def plugin_dirs(paths: Paths, kind: str) -> list[Path]:
+    return [paths.etc / f"{kind}.d", paths.share / "plugins" / kind]
+
+
+def plugins(paths: Paths, kind: str) -> dict[str, Path]:
+    """Executable plugins by name (file stem). /etc wins over shipped ones."""
+    found: dict[str, Path] = {}
+    for d in reversed(plugin_dirs(paths, kind)):
+        for f in sorted(d.glob("*")):
+            if f.is_file() and os.access(f, os.X_OK) and not f.name.startswith("."):
+                found[f.name.split(".", 1)[0]] = f
+    return found
+
+
+def check_refs(cfg: Config, paths: Paths) -> list[Problem]:
+    problems: list[Problem] = []
+    known = presets(paths)
+
+    def where(key: str) -> Path:
+        return (cfg.origin.get(key) or [paths.etc / "spicealert.toml"])[-1]
+
+    for key in ("exclude", "user_exclude"):
+        for entry in getattr(cfg, key):
+            item = program_of(entry)
+            if item.startswith("/"):
+                continue
+            if item not in known:
+                problems.append(Problem(where(key), 1, f"unknown exclude preset '{item}'"))
+                continue
+            problems += check_preset(known[item])
+    for key, kind in (("sources", "sources"), ("analyzers", "analyzers")):
+        avail = plugins(paths, kind)
+        problems += [
+            Problem(where(key), 1, f"unknown or non-executable {kind[:-1]} '{name}'")
+            for name in getattr(cfg, key)
+            if name not in avail
+        ]
+    return problems
+
+
+# --- the spicealert-owned drop-in ---------------------------------------------------------
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value)  # JSON string literals are valid TOML basic strings
+    if isinstance(value, list):
+        return f"[{', '.join(_toml_value(v) for v in value)}]"
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{k} = {_toml_value(v)}" for k, v in value.items()) + " }"
+    raise TypeError(f"cannot write {type(value).__name__} as TOML")
+
+
+def dump_toml(data: dict[str, Any]) -> str:
+    """Write the flat TOML spicealert's own drop-ins need: scalars, lists, inline tables."""
+    lines = ["# Managed by `spicealert exclude/mode`. Edits are kept, comments are not."]
+    lines += [f"{key} = {_toml_value(value)}" for key, value in data.items()]
+    return "\n".join(lines) + "\n"
+
+
+def local_dropin(paths: Paths, *, user: bool) -> Path:
+    base = user_config_dir() if user else paths.etc
+    return base / "conf.d" / "50-local.toml"
+
+
+def edit_dropin(
+    path: Path,
+    key: str,
+    add: Exclude | None = None,
+    remove: str | None = None,
+    value: str | None = None,
+) -> None:
+    """Set a scalar, append a list entry, or remove one by name in a drop-in.
+
+    Entries are applied in order when merging, so removal appends a "!name"
+    tombstone (also hiding entries from earlier layers) and a later add wins again.
+    """
+    data: dict[str, Any] = tomllib.loads(path.read_text()) if path.exists() else {}
+    if value is not None:
+        data[key] = value
+    else:
+        items: list[Exclude] = list(data.get(key, []))
+        if add is not None:
+            items = [i for i in items if i != add] + [add]
+        if remove is not None:
+            items = [i for i in items if program_of(i).lstrip("!") != remove]
+            items.append(f"!{remove}")
+        data[key] = items
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(dump_toml(data))
+    tmp.replace(path)

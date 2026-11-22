@@ -1,0 +1,2 @@
+description = "snapd"
+regex = '^/usr/lib/snapd/snapd$'

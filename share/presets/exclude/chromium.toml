@@ -1,0 +1,2 @@
+description = "Chromium (snap)"
+regex = '^/snap/chromium/[0-9]+/usr/lib/chromium-browser/chrome$'

@@ -1,0 +1,48 @@
+# Run via `uv run just <recipe>` (just itself is a pinned dev dependency).
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+sh_files := "packaging/postinst packaging/prerm packaging/postrm share/plugins/sources/*.sh src/spicealert/completions/spicealert.bash"
+
+# list recipes
+default:
+    @just --list
+
+# all linters, no changes
+lint:
+    ruff check .
+    ruff format --check .
+    mypy
+    shellcheck {{ sh_files }}
+    shfmt -d -i 2 -ci {{ sh_files }}
+    pymarkdown scan -r README.md AGENTS.md docs
+    SPICEALERT_ETC=etc SPICEALERT_SHARE=share python -m spicealert validate
+    python -m spicealert validate share/presets
+    bash -n src/spicealert/completions/spicealert.bash
+    if command -v zsh >/dev/null; then zsh -n src/spicealert/completions/_spicealert; fi
+    if command -v fish >/dev/null; then fish -n src/spicealert/completions/spicealert.fish; fi
+
+# apply formatters
+fmt:
+    ruff check --fix .
+    ruff format .
+    shfmt -w -i 2 -ci {{ sh_files }}
+
+# unit tests with coverage
+test *args:
+    pytest {{ args }}
+
+# lint + test: run before every commit
+check: lint test
+
+# build the .deb into dist/
+package:
+    mkdir -p dist
+    VERSION=$(uv version --short) nfpm pkg -p deb -t dist/
+
+# build and install the .deb on this machine
+install: package
+    sudo apt-get install -y ./dist/spicealert_$(uv version --short)_all.deb
+
+# check this machine
+doctor:
+    python -m spicealert doctor

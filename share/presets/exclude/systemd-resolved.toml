@@ -1,0 +1,2 @@
+description = "systemd-resolved (DNS)"
+regex = '^/usr/lib/systemd/systemd-resolved$'

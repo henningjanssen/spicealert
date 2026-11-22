@@ -1,0 +1,2 @@
+description = "Mozilla Thunderbird (deb and snap)"
+regex = '^(/usr/lib/thunderbird/thunderbird|/snap/thunderbird/[0-9]+/usr/lib/thunderbird/thunderbird)$'

@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+if [ "${1:-}" = purge ]; then
+  # Only spicealert-owned rules; rules made in the OpenSnitch UI stay.
+  rm -f /etc/opensnitchd/rules/spicealert-*.json
+  rm -rf /var/lib/spicealert
+  # Drop our tagged system-firewall rules (container interception) and InterceptUnknown.
+  if command -v python3 >/dev/null; then
+    python3 -I - <<'PY' || true
+import json, pathlib
+fw = pathlib.Path("/etc/opensnitchd/system-fw.json")
+if fw.exists():
+    d = json.loads(fw.read_text())
+    for group in d.get("SystemRules") or []:
+        for chain in group.get("Chains") or []:
+            chain["Rules"] = [r for r in chain.get("Rules") or []
+                              if not str(r.get("Description", "")).startswith("spicealert:")]
+    fw.write_text(json.dumps(d, indent=2) + "\n")
+cfg = pathlib.Path("/etc/opensnitchd/default-config.json")
+if cfg.exists():
+    c = json.loads(cfg.read_text())
+    c["InterceptUnknown"] = False
+    cfg.write_text(json.dumps(c, indent=4) + "\n")
+PY
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl try-restart opensnitch.service || true
+  fi
+fi
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi

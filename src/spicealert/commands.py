@@ -1,0 +1,414 @@
+"""One thin function per subcommand. Logic lives in the other modules."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from importlib import resources
+from pathlib import Path
+
+from spicealert import config, containers, env, journal, notify, opensnitch, plugins, rules
+from spicealert.config import Config, Problem
+from spicealert.env import Paths
+
+SHELLS = {"bash": "spicealert.bash", "zsh": "_spicealert", "fish": "spicealert.fish"}
+MAX_DESKTOP_PER_RUN = 5
+PROFILE_MARK = "# spicealert: start the OpenSnitch UI (WSLg)"
+
+
+class CommandError(Exception):
+    """Printed as 'spicealert: <message>', exit code 1."""
+
+
+def _report(problems: list[Problem]) -> None:
+    for p in problems:
+        print(p, file=sys.stderr)
+
+
+def _load(paths: Paths, **kw: object) -> Config:
+    cfg, problems = config.load(paths, **kw)  # type: ignore[arg-type]
+    _report(problems)
+    if config.errors(problems):
+        raise CommandError("configuration is invalid, nothing was changed (see above)")
+    return cfg
+
+
+def _require_root(what: str) -> None:
+    if not env.is_root():
+        raise CommandError(f"'{what}' needs root, run: sudo spicealert {what}")
+
+
+def _sudo_self(args: list[str]) -> None:
+    """Re-run spicealert with sudo, keeping path overrides used by checkouts and tests."""
+    keep = [k for k in os.environ if k.startswith(("SPICEALERT_", "OPENSNITCH_", "OSRELEASE_"))]
+    cmd = ["sudo"] + ([f"--preserve-env={','.join(keep)}"] if keep else [])
+    if not env.which("sudo"):
+        raise CommandError(f"needs root: run 'spicealert {' '.join(args)}' as root")
+    r = subprocess.run([*cmd, sys.executable, "-m", "spicealert", *args], check=False)
+    if r.returncode != 0:
+        raise CommandError(f"'sudo spicealert {' '.join(args)}' failed")
+
+
+# --- config ------------------------------------------------------------------------------
+
+
+def cmd_validate(paths: Paths, files: list[str], user: bool) -> int:
+    if files:
+        problems = []
+        for f in files:
+            targets = sorted(Path(f).rglob("*.toml")) if Path(f).is_dir() else [Path(f)]
+            for t in targets:
+                if t.parent.name == "exclude" and t.parent.parent.name == "presets":
+                    problems += config.check_preset(t)
+                else:
+                    problems += config.parse_file(t, user=user)[1]
+    else:
+        problems = config.load(paths)[1]
+    _report(problems)
+    bad = config.errors(problems)
+    if not bad:
+        print("configuration is valid")
+    return 1 if bad else 0
+
+
+def cmd_config(paths: Paths) -> int:
+    cfg = _load(paths)
+    for key in [*config.SCHEMA, "user_exclude"]:
+        value = getattr(cfg, key)
+        origin = ", ".join(str(p) for p in cfg.origin.get(key, [])) or "built-in default"
+        print(f"{key} = {json.dumps(value)}  # {origin}")
+    return 0
+
+
+# --- applying ----------------------------------------------------------------------------
+
+
+def cmd_apply(paths: Paths, for_user: int | None) -> int:
+    _require_root("apply")
+    if for_user is not None:
+        cfg = _load(paths, uid=for_user, trusted=False)
+        written, removed = rules.sync(
+            paths.rules_dir, rules.user_rules(cfg, paths, for_user), f"u{for_user}"
+        )
+    else:
+        cfg = _load(paths, with_user=False)
+        written, removed = rules.sync(paths.rules_dir, rules.system_rules(cfg, paths), "system")
+        for kind in rules.LIST_KINDS:
+            (paths.lists_dir / kind).mkdir(parents=True, exist_ok=True)
+        proc = env.is_wsl(paths) and env.has_kprobes() is False
+        forward = bool(cfg.forward_interfaces) and paths.system_fw.exists()
+        if cfg.forward_interfaces and not forward:
+            print(
+                f"warning: {paths.system_fw} missing, container/VM traffic is not monitored",
+                file=sys.stderr,
+            )
+        changed = opensnitch.patch_system_fw(paths.system_fw, cfg.forward_interfaces)
+        if changed:
+            print("updated", paths.system_fw)
+        if opensnitch.patch_daemon_config(
+            paths.daemon_config, mode=cfg.mode, proc_monitor=proc, intercept_unknown=forward
+        ):
+            print("updated", paths.daemon_config)
+            changed = True
+        if changed and env.has_systemd():
+            opensnitch.restart_daemon()
+    for name in written:
+        print("wrote rule", name)
+    for name in removed:
+        print("removed rule", name)
+    return 0
+
+
+def cmd_user_init(paths: Paths) -> int:
+    if env.is_root() and "SUDO_USER" in os.environ:
+        raise CommandError("run 'spicealert user-init' as yourself, not with sudo")
+    cfg = _load(paths)
+    home = Path.home()
+    settings = opensnitch.ui_settings_path(home)
+    if opensnitch.patch_ui_settings(settings, mode=cfg.mode, timeout=cfg.popup_timeout):
+        print(f"updated {settings} (restart the OpenSnitch UI to pick it up)")
+    if env.is_wsl(paths):
+        profile = home / ".profile"
+        text = profile.read_text() if profile.exists() else ""
+        if PROFILE_MARK not in text:
+            line = (
+                'pgrep -u "$(id -u)" -f opensnitch-ui >/dev/null 2>&1 || '
+                "(opensnitch-ui >/dev/null 2>&1 &)"
+            )
+            profile.write_text(f"{text.rstrip()}\n\n{PROFILE_MARK}\n{line}\n".lstrip())
+            print(f"added OpenSnitch UI start to {profile}")
+    else:
+        src = Path("/usr/share/applications/opensnitch_ui.desktop")
+        dst = home / ".config" / "autostart" / src.name
+        if src.exists() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            print(f"enabled UI autostart: {dst}")
+    return 0
+
+
+def _apply_after_edit(paths: Paths, user: bool) -> None:
+    if user:
+        if env.is_root():
+            cmd_apply(paths, os.getuid())
+        else:
+            _sudo_self(["apply", "--for-user", str(os.getuid())])
+    else:
+        cmd_apply(paths, None)
+
+
+def _check_exclude_item(paths: Paths, item: config.Exclude) -> None:
+    if err := config.exclude_error(item):
+        raise CommandError(err)
+    program = config.program_of(item)
+    if not program.startswith("/") and program not in config.presets(paths):
+        known = ", ".join(sorted(config.presets(paths)))
+        raise CommandError(f"'{program}' is neither an absolute path nor a preset ({known})")
+
+
+def describe_exclude(item: config.Exclude) -> str:
+    if isinstance(item, str):
+        return item
+    limits = [
+        f"hosts {' '.join(item['hosts'])}" if item.get("hosts") else "",
+        f"ports {' '.join(map(str, item['ports']))}" if item.get("ports") else "",
+    ]
+    return f"{item['program']} ({'; '.join(x for x in limits if x)})"
+
+
+def cmd_exclude(
+    paths: Paths, item: config.Exclude, user: bool, argv: list[str], *, add: bool
+) -> int:
+    if add:
+        _check_exclude_item(paths, item)
+    if not user and not env.is_root():
+        _sudo_self(argv)
+        return 0
+    dropin = config.local_dropin(paths, user=user)
+    if add:
+        config.edit_dropin(dropin, "exclude", add=item)
+    else:
+        config.edit_dropin(dropin, "exclude", remove=config.program_of(item))
+    what = describe_exclude(item) if add else f"all exclusions of '{config.program_of(item)}'"
+    print(f"{'added exclusion' if add else 'removed'} {what} in {dropin}")
+    _apply_after_edit(paths, user)
+    return 0
+
+
+def cmd_mode(paths: Paths, mode: str, argv: list[str]) -> int:
+    if not env.is_root():
+        _sudo_self(argv)
+        return cmd_user_init(paths)  # the popup default lives in the user's UI settings
+    config.edit_dropin(config.local_dropin(paths, user=False), "mode", value=mode)
+    print(f"mode set to {mode}")
+    return cmd_apply(paths, None)
+
+
+# --- plugins -----------------------------------------------------------------------------
+
+
+def cmd_update(paths: Paths) -> int:
+    _require_root("update")
+    cfg = _load(paths, with_user=False)
+    available = config.plugins(paths, "sources")
+    failed, summary = [], {}
+    for name in cfg.sources:
+        result = plugins.run(available[name], paths.state)
+        lists = plugins.clean(result.stdout.splitlines()) if result.ok else None
+        if lists is None or not (lists.domains or lists.ips or lists.nets):
+            reason = result.error or "no usable entries"
+            notify.journal("warning", f"source {name} failed, keeping previous list: {reason}")
+            failed.append(name)
+            continue
+        summary[name] = plugins.write_lists(paths.lists_dir, name, lists)
+    plugins.remove_stale_lists(paths.lists_dir, cfg.sources)
+    state = {"time": int(time.time()), "sources": summary, "failed": failed}
+    (paths.state / "last-update.json").write_text(json.dumps(state, indent=2) + "\n")
+    for name, counts in summary.items():
+        print(name, " ".join(f"{k}={v}" for k, v in counts.items()))
+    return 1 if failed else 0
+
+
+def cmd_analyze(paths: Paths) -> int:
+    _require_root("analyze")
+    cfg = _load(paths, with_user=False)
+    events = list(journal.read_new(paths.state / "journal.cursor"))
+    if not events or not cfg.analyzers:
+        return 0
+    mapping = containers.ip_map() if cfg.forward_interfaces else {}
+    stdin = plugins.events_jsonl(containers.annotate(events, mapping))
+    available = config.plugins(paths, "analyzers")
+    findings: list[plugins.Finding] = []
+    for name in cfg.analyzers:
+        result = plugins.run(available[name], paths.state, stdin=stdin)
+        if not result.ok:
+            notify.journal("warning", f"analyzer {name} failed: {result.error}")
+        findings += plugins.parse_findings(name, result.stdout)
+    for i, f in enumerate(dict.fromkeys(findings)):
+        notify.journal(f.severity, f"[{f.plugin}] {f.message}")
+        if i < MAX_DESKTOP_PER_RUN:
+            notify.desktop(paths, cfg.notify_users, f.severity, f.message)
+        elif i == MAX_DESKTOP_PER_RUN:
+            notify.desktop(
+                paths,
+                cfg.notify_users,
+                "warning",
+                f"{len(findings) - i} more findings: journalctl -t spicealert",
+            )
+    return 0
+
+
+# --- inspection --------------------------------------------------------------------------
+
+
+def cmd_status(paths: Paths) -> int:
+    cfg, problems = config.load(paths)
+    sysd = env.has_systemd()
+    print(f"daemon:      {'active' if sysd and opensnitch.daemon_active() else 'NOT active'}")
+    print(f"mode:        {cfg.mode}")
+    print(f"exclusions:  {', '.join(map(describe_exclude, cfg.exclude)) or '-'}")
+    print(f"yours only:  {', '.join(map(describe_exclude, cfg.user_exclude)) or '-'}")
+    for kind in rules.LIST_KINDS:
+        files = sorted((paths.lists_dir / kind).glob("*.txt"))
+        n = sum(f.read_text().count("\n") for f in files)
+        print(f"{kind + ':':<12} {n} entries from {len(files)} source(s)")
+    try:
+        last = json.loads((paths.state / "last-update.json").read_text())
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(last["time"]))
+        failed = f" (failed: {', '.join(last['failed'])})" if last["failed"] else ""
+        print(f"last update: {stamp}{failed}")
+    except (OSError, ValueError, KeyError):
+        print("last update: never (run: sudo spicealert update)")
+    if config.errors(problems):
+        print("config:      INVALID (run: spicealert validate)")
+    return 0
+
+
+def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
+    """(ok, check, fix). ok=None means a warning."""
+    wsl = env.is_wsl(paths)
+    checks: list[tuple[bool | None, str, str]] = []
+    checks.append(
+        (
+            env.has_systemd(),
+            "systemd is running",
+            "WSL: add '[boot]\\nsystemd=true' to /etc/wsl.conf, then 'wsl --shutdown'"
+            if wsl
+            else "spicealert needs systemd",
+        )
+    )
+    checks.append(
+        (
+            env.has_nfqueue(),
+            "kernel has NFQUEUE (nfnetlink_queue)",
+            "OpenSnitch cannot intercept without it; on WSL this needs a custom kernel",
+        )
+    )
+    kp = env.has_kprobes()
+    checks.append(
+        (
+            True if kp else None,  # never fatal: OpenSnitch can use /proc instead
+            "eBPF/kprobes available",
+            "OpenSnitch falls back to /proc monitoring (spicealert forces it on WSL)",
+        )
+    )
+    checks.append(
+        (
+            bool(env.which("opensnitchd")),
+            "opensnitch is installed",
+            "sudo apt install opensnitch python3-opensnitch-ui",
+        )
+    )
+    if env.has_systemd():
+        checks.append(
+            (
+                opensnitch.daemon_active(),
+                "opensnitch service is active",
+                "sudo systemctl enable --now opensnitch",
+            )
+        )
+    cfg_now = config.load(paths)[0]
+    if cfg_now.forward_interfaces:
+        try:
+            firewall = json.loads(paths.daemon_config.read_text()).get("Firewall", "nftables")
+        except (OSError, ValueError):
+            firewall = "unknown"
+        checks.append(
+            (
+                firewall == "nftables" and paths.system_fw.exists(),
+                "container/VM traffic is intercepted (nftables system firewall)",
+                f'set "Firewall": "nftables" in {paths.daemon_config} and keep '
+                f"{paths.system_fw}; or set forward_interfaces = [] to monitor only this host",
+            )
+        )
+    problems = config.load(paths)[1]
+    checks.append((not config.errors(problems), "configuration is valid", "spicealert validate"))
+    settings = opensnitch.ui_settings_path(Path.home())
+    checks.append(
+        (
+            settings.exists() and "default_action" in settings.read_text(),
+            "UI settings initialised (spicealert user-init)",
+            "spicealert user-init",
+        )
+    )
+    if wsl:
+        checks.append(
+            (
+                env.has_wslg(),
+                "WSLg available for the UI",
+                "update WSL ('wsl --update') on Windows 11",
+            )
+        )
+    return checks
+
+
+def cmd_doctor(paths: Paths) -> int:
+    failed = False
+    for ok, check, fix in doctor_checks(paths):
+        mark = {True: "ok  ", False: "FAIL", None: "warn"}[ok]
+        print(f"[{mark}] {check}" + ("" if ok else f"\n       fix: {fix}"))
+        failed |= ok is False
+    return 1 if failed else 0
+
+
+# --- completion --------------------------------------------------------------------------
+
+
+def completion_script(shell: str) -> str:
+    return (resources.files("spicealert") / "completions" / SHELLS[shell]).read_text()
+
+
+def cmd_autocomplete(shell: str) -> int:
+    print(completion_script(shell), end="")
+    return 0
+
+
+def external_commands() -> list[str]:
+    found = set()
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        for f in Path(d or ".").glob("spicealert-*"):
+            if os.access(f, os.X_OK):
+                found.add(f.name.removeprefix("spicealert-"))
+    return sorted(found)
+
+
+def complete_words(paths: Paths, kind: str, builtin: list[str]) -> list[str]:
+    match kind:
+        case "commands":
+            return sorted(set(builtin) | set(external_commands()))
+        case "presets":
+            return sorted(config.presets(paths))
+        case "sources" | "analyzers":
+            return sorted(config.plugins(paths, kind))
+        case "modes":
+            return list(config.MODES)
+        case "shells":
+            return list(SHELLS)
+        case "excluded":
+            cfg, _ = config.load(paths)
+            return sorted({config.program_of(i) for i in [*cfg.exclude, *cfg.user_exclude]})
+    return []

@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+[ "${1:-}" = configure ] || exit 0
+
+systemd-sysusers spicealert.conf
+install -d -m 0755 /var/lib/spicealert /var/lib/spicealert/lists /var/lib/spicealert/plugins
+
+spicealert apply || echo "spicealert: apply failed, run 'spicealert doctor'" >&2
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl enable --now opensnitch.service || true
+  systemctl enable --now spicealert-update.timer spicealert-analyze.timer
+  systemctl start --no-block spicealert-update.service
+else
+  echo "spicealert: systemd is not running; on WSL enable it, see 'spicealert doctor'" >&2
+fi
+echo "spicealert: now run 'spicealert user-init' as your normal user"

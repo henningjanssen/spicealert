@@ -1,0 +1,21 @@
+# spicealert configuration. Drop-ins in conf.d/*.toml are read after this file,
+# your own ~/.config/spicealert/ after that (only popup_timeout, notify, exclude).
+# Lists add up across files; write "!name" to remove an entry set earlier.
+# Check with: spicealert validate      See all values with: spicealert config
+
+# popup:   ask for new program/destination pairs, allow when unanswered
+# passive: never ask, allow and log everything
+# strict:  ask, deny when unanswered
+mode = "popup"
+
+# Programs that never cause popups (presets: `spicealert __complete presets`,
+# or absolute paths). Their traffic is still logged and blocklists still apply.
+exclude = [
+  "firefox",
+  # Narrowed: silent only for these destinations, popups for everything else.
+  # { program = "thunderbird", ports = [993, 465] },
+  # { program = "/usr/bin/curl", hosts = ["api.github.com", "*.githubusercontent.com"] },
+]
+
+# Extra analyzers (see /usr/share/spicealert/plugins/analyzers)
+# analyzers = ["rare-port"]

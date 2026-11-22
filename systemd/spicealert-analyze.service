@@ -1,0 +1,8 @@
+[Unit]
+Description=spicealert: run analyzer plugins on new connections
+Documentation=file:///usr/share/doc/spicealert/README.md
+After=opensnitch.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/spicealert analyze

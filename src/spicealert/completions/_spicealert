@@ -1,0 +1,17 @@
+#compdef spicealert
+# zsh completion for spicealert. Dynamic values come from `spicealert __complete`.
+_spicealert() {
+  if (( CURRENT == 2 )); then
+    compadd -- ${(f)"$(spicealert __complete commands)"}
+    return
+  fi
+  case $words[2] in
+    exclude) _alternatives "presets:preset:(${(f)"$(spicealert __complete presets)"})" 'files:program:_files' ;;
+    unexclude) compadd -- --user ${(f)"$(spicealert __complete excluded)"} ;;
+    mode) compadd -- ${(f)"$(spicealert __complete modes)"} ;;
+    autocomplete) compadd -- ${(f)"$(spicealert __complete shells)"} ;;
+    validate) _files ;;
+    apply) compadd -- --for-user ;;
+  esac
+}
+_spicealert "$@"

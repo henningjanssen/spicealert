@@ -1,0 +1,56 @@
+# Build: VERSION=$(uv version --short) nfpm pkg -p deb -t dist/
+name: spicealert
+arch: all
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: spicealert maintainers
+description: |
+  Outbound traffic monitoring and alerting on top of OpenSnitch.
+  Layered config, program exclusions, blocklists and analyzer plugins.
+homepage: https://github.com/OWNER/spicealert
+depends:
+  - opensnitch (>= 1.6)
+  - python3-opensnitch-ui (>= 1.6)
+  - python3 (>= 3.12)
+  - curl
+  - util-linux
+recommends:
+  - libnotify-bin
+suggests:
+  - geoip-bin
+  - geoip-database
+contents:
+  - src: ./src/spicealert/*.py
+    dst: /usr/lib/python3/dist-packages/spicealert/
+  - src: ./src/spicealert/completions/*
+    dst: /usr/lib/python3/dist-packages/spicealert/completions/
+  - src: ./bin/spicealert
+    dst: /usr/bin/spicealert
+    file_info: {mode: 0755}
+  - src: ./etc/spicealert.toml
+    dst: /etc/spicealert/spicealert.toml
+    type: config|noreplace
+  - src: ./etc/conf.d/README
+    dst: /etc/spicealert/conf.d/README
+    type: config|noreplace
+  - src: ./share/
+    dst: /usr/share/spicealert/
+    type: tree
+  - src: ./systemd/*
+    dst: /usr/lib/systemd/system/
+  - src: ./packaging/sysusers.conf
+    dst: /usr/lib/sysusers.d/spicealert.conf
+  - src: ./src/spicealert/completions/spicealert.bash
+    dst: /usr/share/bash-completion/completions/spicealert
+  - src: ./src/spicealert/completions/_spicealert
+    dst: /usr/share/zsh/vendor-completions/_spicealert
+  - src: ./src/spicealert/completions/spicealert.fish
+    dst: /usr/share/fish/vendor_completions.d/spicealert.fish
+  - src: ./README.md
+    dst: /usr/share/doc/spicealert/README.md
+scripts:
+  postinstall: ./packaging/postinst
+  preremove: ./packaging/prerm
+  postremove: ./packaging/postrm

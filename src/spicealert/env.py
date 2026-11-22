@@ -1,0 +1,106 @@
+"""Filesystem locations and host environment probes.
+
+Every path can be overridden through an environment variable, so tests and a
+git checkout can run spicealert unprivileged against a temporary tree.
+"""
+
+from __future__ import annotations
+
+import os
+import pwd
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Paths:
+    etc: Path  # /etc/spicealert: admin config, conf.d, own plugins and presets
+    share: Path  # /usr/share/spicealert: shipped defaults, presets, plugins
+    state: Path  # /var/lib/spicealert: generated lists, cursors, plugin state
+    opensnitch_etc: Path  # /etc/opensnitchd
+    osrelease: Path
+    run_user: Path  # /run/user: per-user session buses
+
+    @classmethod
+    def from_env(cls) -> Paths:
+        e = os.environ.get
+        return cls(
+            etc=Path(e("SPICEALERT_ETC", "/etc/spicealert")),
+            share=Path(e("SPICEALERT_SHARE", "/usr/share/spicealert")),
+            state=Path(e("SPICEALERT_STATE_DIR", "/var/lib/spicealert")),
+            opensnitch_etc=Path(e("OPENSNITCH_ETC", "/etc/opensnitchd")),
+            osrelease=Path(e("OSRELEASE_FILE", "/proc/sys/kernel/osrelease")),
+            run_user=Path(e("SPICEALERT_RUN_USER", "/run/user")),
+        )
+
+    @property
+    def rules_dir(self) -> Path:
+        return self.opensnitch_etc / "rules"
+
+    @property
+    def daemon_config(self) -> Path:
+        return self.opensnitch_etc / "default-config.json"
+
+    @property
+    def system_fw(self) -> Path:
+        return self.opensnitch_etc / "system-fw.json"
+
+    @property
+    def lists_dir(self) -> Path:
+        return self.state / "lists"
+
+
+def user_config_dir(uid: int | None = None) -> Path:
+    """The spicealert XDG config dir of `uid` (default: the calling user)."""
+    if uid is None or uid == os.getuid():
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+        return Path(base) / "spicealert"
+    # shortcut: other users' XDG_CONFIG_HOME is unknowable from here, assume the default
+    return Path(pwd.getpwuid(uid).pw_dir) / ".config" / "spicealert"
+
+
+def is_root() -> bool:
+    return os.geteuid() == 0
+
+
+def is_wsl(paths: Paths) -> bool:
+    try:
+        return "microsoft" in paths.osrelease.read_text().lower()
+    except OSError:
+        return False
+
+
+def has_systemd() -> bool:
+    return Path("/run/systemd/system").is_dir()
+
+
+def has_nfqueue() -> bool:
+    """True if the kernel has NFQUEUE (built in, loaded, or loadable)."""
+    if Path("/sys/module/nfnetlink_queue").exists():
+        return True
+    release = os.uname().release
+    for ext in ("ko", "ko.zst", "ko.xz"):
+        found = Path(f"/lib/modules/{release}/kernel/net/netfilter").glob(f"nfnetlink_queue.{ext}")
+        if any(found):
+            return True
+    return False
+
+
+def has_kprobes() -> bool | None:
+    """eBPF process monitoring needs kprobes. None means: can't tell without root."""
+    for p in (Path("/sys/kernel/tracing"), Path("/sys/kernel/debug/tracing")):
+        try:
+            if (p / "kprobe_events").exists():
+                return True
+        except PermissionError:
+            return None
+    return None if not is_root() else False
+
+
+def has_wslg() -> bool:
+    return Path("/mnt/wslg").is_dir() or bool(os.environ.get("WAYLAND_DISPLAY"))
+
+
+def which(cmd: str) -> str | None:
+    return shutil.which(cmd)

@@ -1,0 +1,17 @@
+# Install hooks: uv run lefthook install
+pre-commit:
+  commands:
+    lint:
+      run: uv run just lint
+pre-push:
+  commands:
+    test:
+      run: uv run just test
+commit-msg:
+  commands:
+    conventional-commits:
+      run: |
+        head -n1 {1} | grep -qE '^((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+|Merge |Revert "|fixup! |squash! )' || {
+          echo "commit message must follow Conventional Commits, e.g. 'feat(rules): add chromium preset'" >&2
+          exit 1
+        }

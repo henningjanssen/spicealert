@@ -1,0 +1,9 @@
+[Unit]
+Description=spicealert: refresh blocklists from source plugins
+Documentation=file:///usr/share/doc/spicealert/README.md
+Wants=network-online.target
+After=network-online.target opensnitch.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/spicealert update

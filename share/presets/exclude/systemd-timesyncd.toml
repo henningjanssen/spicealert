@@ -1,0 +1,2 @@
+description = "systemd-timesyncd (NTP)"
+regex = '^/usr/lib/systemd/systemd-timesyncd$'

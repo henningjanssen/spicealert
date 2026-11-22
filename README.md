@@ -1,0 +1,135 @@
+# spicealert
+
+Know when something on your Ubuntu machine talks to places it shouldn't.
+
+spicealert sets up [OpenSnitch](https://github.com/evilsocket/opensnitch), a per-program
+application firewall with a desktop UI. It also adds a small layer on top:
+
+- **Popups for new connections.** Every new program and destination pair asks once. If you don't answer, the connection is allowed.
+- **Exclusions.** Programs you trust, such as Firefox, never cause popups. Their traffic is still logged and visible.
+- **Blocklists.** Known malware, phishing and botnet destinations are always denied, and you get a notification.
+- **Analyzers.** Small plugins look at recent connections and alert on anything odd, for example uncommon ports or new countries.
+- **A UI to inspect traffic.** OpenSnitch's window shows connections by host, program, IP, port and user.
+
+Works on Ubuntu 24.04+ desktops and on WSL2 (Windows 11, via WSLg).
+
+## What is monitored
+
+Every **new outgoing connection from a program on this machine**, whatever the protocol: TCP, UDP (including DNS and QUIC/HTTP3), UDP-Lite and SCTP, over IPv4 and IPv6. OpenSnitch hooks netfilter's output path. It works out which program opened each connection, and reads DNS answers to show host names instead of bare IPs.
+
+**Containers and VMs** are covered as well. Docker (`docker0`, `br-*`), Podman, libvirt VMs (`virbr*`) and LXD bridges are intercepted on the host's forward path. Their connections get popups, blocklists and logging like local programs, and alerts name the container (`/usr/bin/curl in docker:web-1`). Containers with `--network host` and rootless Podman/Docker go through the host's normal output path anyway; rootless traffic shows up as `slirp4netns` or `pasta`.
+
+Not covered:
+
+- **Incoming connections.** That job belongs to a classic firewall (`ufw`).
+- **ICMP ping and unreachable messages.** OpenSnitch's default system rules allow these.
+- **Traffic between containers on the same bridge.** It never leaves the bridge.
+- **Windows programs on WSL.**
+
+## Quick start
+
+```sh
+# download spicealert_<version>_all.deb from the releases page, then:
+sudo apt install ./spicealert_*_all.deb
+spicealert user-init          # as yourself, not root
+```
+
+Then log out and in again (or start `opensnitch-ui`). The OpenSnitch icon in the tray opens the traffic viewer.
+
+Check that everything is in place:
+
+```sh
+spicealert doctor
+spicealert status
+```
+
+## Daily use
+
+| I want to…                              | Command                                      |
+|-----------------------------------------|----------------------------------------------|
+| stop popups for a program, for everyone | `spicealert exclude firefox` (preset) or `spicealert exclude /opt/app/bin/app` |
+| …only for my own user                   | `spicealert exclude --user firefox`            |
+| …only for some hosts and/or ports       | `spicealert exclude thunderbird --port 993 --port 465` or `spicealert exclude /usr/bin/curl --host api.github.com --host '*.githubusercontent.com'` |
+| get popups for it again                 | `spicealert unexclude firefox` (removes all its exclusions) |
+| never be asked, only log                | `spicealert mode passive`                      |
+| deny when I don't answer a popup        | `spicealert mode strict`                       |
+| see the effective configuration         | `spicealert config`                            |
+| check config files after editing        | `spicealert validate`                          |
+| refresh blocklists now                  | `sudo spicealert update`                       |
+| see past alerts                         | `journalctl -t spicealert`                     |
+| see which presets exist                 | `spicealert __complete presets`                |
+
+Shell completion works out of the box for bash, zsh and fish. For other setups use `eval "$(spicealert autocomplete zsh)"`.
+
+## Configuration
+
+Files are read in this order; later ones win:
+
+1. `/usr/share/spicealert/defaults.toml`: shipped defaults. Don't edit this file.
+2. `/etc/spicealert/spicealert.toml`: your main file.
+3. `/etc/spicealert/conf.d/*.toml`: drop-ins, in name order. `spicealert exclude` and `spicealert mode` write `50-local.toml`.
+4. `~/.config/spicealert/spicealert.toml` and `~/.config/spicealert/conf.d/*.toml`: per user. Only `popup_timeout`, `notify` and `exclude` are allowed here. Your exclusions only apply to programs running as you.
+
+Lists add up across files. `"!name"` removes an entry that an earlier file added, and an empty list (`exclude = []`) clears everything set before it.
+
+A narrowed exclusion (a table) is silent only when **all** its conditions match: the program, one of the `hosts` (if given) and one of the `ports` (if given). Any other connection by that program still gets a popup. Host matching works like this:
+
+- `example.com` matches exactly that host.
+- `*.example.com` matches `example.com` and every subdomain of it.
+- Hosts are only known when OpenSnitch saw the DNS answer. A connection to a bare IP doesn't match a `hosts` condition.
+
+```toml
+mode = "popup"                 # popup | passive | strict
+popup_timeout = 30             # seconds a popup waits
+exclude = [
+  "firefox",                   # a whole program: preset or absolute path
+  { program = "thunderbird", ports = [993, 465] },
+  { program = "/usr/bin/curl", hosts = ["api.github.com", "*.githubusercontent.com"] },
+]
+sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
+analyzers = ["blocklist-hits", "rare-port"]
+notify = "desktop"             # desktop | none
+notify_users = ["@sudo"]       # users or @groups that get desktop notifications
+forward_interfaces = ["docker0", "br-*", "podman*", "cni-podman*", "virbr*", "lxdbr*"]
+                               # bridges whose traffic is intercepted; [] = this host only
+```
+
+After editing a file, run `spicealert validate`, then `sudo spicealert apply`.
+
+## Multiple users
+
+OpenSnitch is one system-wide service, and only one UI receives popups at a time. On a shared machine that should be the admin's. Connections from other users fall back to the configured mode (allow in `popup` mode) and are still logged and analyzed.
+
+Adding an exclusion is a privileged action: it creates a firewall rule. Even `exclude --user` therefore asks for `sudo`. See [ADR 0008](docs/adr/0008-multi-user-model.md).
+
+## WSL2
+
+- systemd must be on: put `[boot]` and `systemd=true` in `/etc/wsl.conf`, then run `wsl --shutdown`.
+- The UI opens as a normal window through WSLg. `spicealert user-init` starts it from `~/.profile`.
+- Only Linux programs inside WSL are monitored. Windows programs are not.
+- `spicealert doctor` tells you if the WSL kernel is missing anything.
+
+## Extending
+
+Bring your own blocklist sources and analyzers as small executables in any language; see [docs/plugins.md](docs/plugins.md). A program called `spicealert-<name>` on your `PATH` becomes `spicealert <name>`.
+
+## Uninstall
+
+```sh
+sudo apt remove spicealert   # keeps /etc/spicealert
+sudo apt purge spicealert    # also removes spicealert's rules and state
+```
+
+Rules you made in the OpenSnitch UI are never touched. OpenSnitch itself stays installed. To remove it as well, run `sudo apt purge opensnitch python3-opensnitch-ui`.
+
+## Contributing
+
+```sh
+mise install          # pins uv and nfpm (see mise.toml)
+uv sync               # all other dev tools, exact versions from uv.lock
+uv run lefthook install
+uv run just check     # lint + tests; run before every commit
+mise exec -- uv run just package   # build dist/spicealert_<version>_all.deb
+```
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/); the commit-msg hook enforces it. Read [AGENTS.md](AGENTS.md) for the repo map and rules, and [docs/](docs/) for architecture and decisions.

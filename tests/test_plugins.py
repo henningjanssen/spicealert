@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from conftest import REPO, write
+
+from spicealert import plugins
+
+HOSTS = """# comment
+0.0.0.0 evil.example.com
+127.0.0.1\tbad.example.net  # trailing comment
+127.0.0.1 localhost
+0.0.0.0 0.0.0.0
+plain.example.org
+*.wild.example.io
+UPPER.Example.COM.
+185.220.101.1
+10.0.0.1
+1.10.16.0/20 ; SBL256894
+192.168.0.0/16
+not a domain
+-bad-.example.com
+"""
+
+
+def test_clean_classifies_and_filters() -> None:
+    lists = plugins.clean(HOSTS.splitlines())
+    assert lists.domains == {
+        "evil.example.com",
+        "bad.example.net",
+        "plain.example.org",
+        "wild.example.io",
+        "upper.example.com",
+    }
+    assert lists.ips == {"185.220.101.1"}  # private 10.0.0.1 dropped
+    assert lists.nets == {"1.10.16.0/20"}  # private 192.168.0.0/16 dropped
+
+
+def test_write_lists_hosts_format_and_stale_removal(tmp_path: Path) -> None:
+    lists = plugins.clean(["evil.example.com", "185.220.101.1"])
+    counts = plugins.write_lists(tmp_path, "src", lists)
+    assert counts == {"domains": 1, "ips": 1, "nets": 0}
+    assert (tmp_path / "domains" / "src.txt").read_text() == "0.0.0.0 evil.example.com\n"
+    assert not (tmp_path / "nets" / "src.txt").exists()
+    plugins.write_lists(tmp_path, "old", lists)
+    plugins.remove_stale_lists(tmp_path, ["src"])
+    assert not (tmp_path / "ips" / "old.txt").exists()
+    assert (tmp_path / "ips" / "src.txt").exists()
+
+
+def _plugin(tmp_path: Path, body: str) -> Path:
+    p = write(tmp_path / "plugins" / "demo.sh", f"#!/bin/sh\n{body}\n")
+    p.chmod(0o755)
+    return p
+
+
+def test_run_ok_gets_stdin_and_state(tmp_path: Path) -> None:
+    p = _plugin(tmp_path, 'cat; echo "state=$SPICEALERT_STATE_DIR"')
+    r = plugins.run(p, tmp_path / "state", stdin="hello\n")
+    assert r.ok and r.stdout.startswith("hello\n")
+    assert f"state={tmp_path / 'state' / 'plugins' / 'demo'}" in r.stdout
+
+
+def test_run_failure_and_timeout(tmp_path: Path) -> None:
+    r = plugins.run(_plugin(tmp_path, "echo oops >&2; exit 3"), tmp_path)
+    assert not r.ok and "exit 3" in r.error and "oops" in r.error
+    r = plugins.run(_plugin(tmp_path, "sleep 5"), tmp_path, timeout=1)
+    assert not r.ok and "timed out" in r.error
+
+
+def test_parse_findings() -> None:
+    out = "critical\tbad thing\nnoise\nwarning\t\nbogus\tx\ninfo\tfyi\n"
+    found = plugins.parse_findings("p", out)
+    assert [(f.severity, f.message) for f in found] == [("critical", "bad thing"), ("info", "fyi")]
+
+
+def _analyzer(name: str, events: list[dict[str, object]], state: Path) -> str:
+    script = REPO / "share" / "plugins" / "analyzers" / name
+    r = subprocess.run(
+        [sys.executable, "-I", str(script)],
+        input=plugins.events_jsonl(events),
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"SPICEALERT_STATE_DIR": str(state)},
+    )
+    return r.stdout
+
+
+EVENT = {
+    "process": "/usr/bin/curl",
+    "dst_host": "evil.example.com",
+    "dst_ip": "1.2.3.4",
+    "dst_port": 443,
+    "action": "deny",
+    "rule": "spicealert-deny-blocklist-domains",
+}
+
+
+def test_blocklist_hits_analyzer(tmp_path: Path) -> None:
+    allowed = {**EVENT, "action": "allow", "rule": "x"}
+    out = _analyzer("blocklist-hits.py", [EVENT, EVENT, allowed], tmp_path)
+    assert out == (
+        "critical\tblocked /usr/bin/curl -> evil.example.com (2x): destination is on a blocklist\n"
+    )
+
+
+def test_rare_port_analyzer_reports_once(tmp_path: Path) -> None:
+    ev = {**EVENT, "action": "allow", "dst_port": 6667}
+    assert "uncommon port" in _analyzer("rare-port.py", [ev, ev], tmp_path)
+    assert _analyzer("rare-port.py", [ev], tmp_path) == ""
+    assert json.loads((tmp_path / "seen.json").read_text()) == ["/usr/bin/curl:6667"]

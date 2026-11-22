@@ -1,0 +1,2 @@
+description = "Mozilla Firefox (deb and snap)"
+regex = '^(/usr/lib/firefox/firefox|/snap/firefox/[0-9]+/usr/lib/firefox/firefox)$'
