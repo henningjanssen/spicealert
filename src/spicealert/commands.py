@@ -332,13 +332,11 @@ def cmd_analyze(paths: Paths) -> int:
         notify.journal(f.severity, f"[{f.plugin}] {f.message}")
         if i < MAX_DESKTOP_PER_RUN:
             notify.desktop(paths, cfg.notify_users, f.severity, f.message)
+            notify.apprise(paths, f.severity, f.message)
         elif i == MAX_DESKTOP_PER_RUN:
-            notify.desktop(
-                paths,
-                cfg.notify_users,
-                "warning",
-                f"{len(findings) - i} more findings: journalctl -t spicealert",
-            )
+            more = f"{len(findings) - i} more findings: journalctl -t spicealert"
+            notify.desktop(paths, cfg.notify_users, "warning", more)
+            notify.apprise(paths, "warning", more)
     return 0
 
 
@@ -429,6 +427,18 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
             )
         )
     checks += files_checks(cfg_now)
+    apprise_cfg = notify.apprise_config(paths)
+    if apprise_cfg.exists():
+        checks.append(
+            (bool(env.which("apprise")), "apprise is installed", "sudo apt install apprise")
+        )
+        checks.append(
+            (
+                None if apprise_cfg.stat().st_mode & 0o077 else True,
+                f"{apprise_cfg} is private (it holds tokens)",
+                f"sudo chmod 600 {apprise_cfg}",
+            )
+        )
     problems = config.load(paths)[1]
     checks.append((not config.errors(problems), "configuration is valid", "spicealert validate"))
     settings = opensnitch.ui_settings_path(Path.home())

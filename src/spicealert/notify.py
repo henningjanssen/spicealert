@@ -6,12 +6,15 @@ import grp
 import pwd
 import subprocess
 import sys
+from pathlib import Path
 
 from spicealert.config import load
 from spicealert.env import Paths, which
 
 SEVERITIES = {"info": "info", "warning": "warning", "critical": "crit"}
 URGENCY = {"info": "low", "warning": "normal", "critical": "critical"}
+APPRISE_TYPE = {"info": "info", "warning": "warning", "critical": "failure"}
+APPRISE_CONFIG = "apprise.yml"  # Apprise's own format, in /etc/spicealert, mode 0600
 
 
 def journal(severity: str, message: str) -> None:
@@ -74,3 +77,21 @@ def desktop(paths: Paths, users: list[str], severity: str, message: str) -> int:
         if subprocess.run(cmd, check=False, timeout=10).returncode == 0:
             sent += 1
     return sent
+
+
+def apprise_config(paths: Paths) -> Path:
+    return paths.etc / APPRISE_CONFIG
+
+
+def apprise(paths: Paths, severity: str, message: str) -> bool:
+    """Send through every service in /etc/spicealert/apprise.yml (ntfy, email, Matrix,
+    Telegram, ...). Does nothing without that file or the apprise CLI."""
+    cfg = apprise_config(paths)
+    if not cfg.exists() or not which("apprise"):
+        return False
+    cmd = ["apprise", "-c", str(cfg), "-n", APPRISE_TYPE.get(severity, "warning")]
+    cmd += ["-t", f"spicealert: {severity}", "-b", message]
+    try:
+        return subprocess.run(cmd, check=False, timeout=30, capture_output=True).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False

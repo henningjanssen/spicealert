@@ -147,6 +147,25 @@ block = [{ name = "curl-keys", program = "/usr/bin/curl", watch = ["ssh-keys"] }
 
 After editing a file, run `spicealert validate`, then `sudo spicealert apply`.
 
+## Notifications
+
+Findings always go to the journal (`journalctl -t spicealert`), and the first five per run go to desktop notifications for `notify_users`.
+
+To also get them on your phone, by email or in chat, install [Apprise](https://github.com/caronc/apprise) (`sudo apt install apprise`) and list the services in `/etc/spicealert/apprise.yml`. Keep that file private, because it holds tokens:
+
+```sh
+sudo install -m 600 /dev/null /etc/spicealert/apprise.yml
+sudoedit /etc/spicealert/apprise.yml
+```
+
+```yaml
+urls:
+  - ntfy://ntfy.sh/my-secret-topic
+  - mailtos://user:app-password@gmail.com
+```
+
+`spicealert doctor` checks that Apprise is installed and that the file isn't readable by others.
+
 ## Multiple users
 
 OpenSnitch is one system-wide service, and only one UI receives popups at a time. On a shared machine that should be the admin's. Connections from other users fall back to the configured mode (allow in `popup` mode) and are still logged and analyzed.

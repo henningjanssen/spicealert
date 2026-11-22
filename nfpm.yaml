@@ -19,6 +19,7 @@ depends:
 recommends:
   - libnotify-bin
   - gpg # verifies Falco's signing key in `spicealert install falco`
+  - apprise # notifications to ntfy, email, Matrix, ... (/etc/spicealert/apprise.yml)
 suggests:
   - geoip-bin
   - geoip-database

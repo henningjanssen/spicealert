@@ -225,3 +225,26 @@ def test_non_root_without_sudo_fails_cleanly(
     monkeypatch.setattr(env, "which", lambda _c: None)
     assert cli.main(["net", "exclude", "chromium"]) == 1
     assert "as root" in capsys.readouterr().err
+
+
+def test_apprise(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(notify, "which", lambda cmd: f"/usr/bin/{cmd}")
+    assert notify.apprise(paths, "critical", "x") is False  # no config: nothing sent
+    cfg = write(paths.etc / "apprise.yml", "urls:\n  - ntfy://example/topic\n")
+    cfg.chmod(0o644)
+    assert notify.apprise(paths, "critical", "hello")
+    assert calls == [
+        ["apprise", "-c", str(cfg), "-n", "failure", "-t", "spicealert: critical", "-b", "hello"]
+    ]
+    checks = {c: ok for ok, c, _ in commands.doctor_checks(paths)}
+    assert checks[f"{cfg} is private (it holds tokens)"] is None
+    cfg.chmod(0o600)
+    checks = {c: ok for ok, c, _ in commands.doctor_checks(paths)}
+    assert checks[f"{cfg} is private (it holds tokens)"] is True
