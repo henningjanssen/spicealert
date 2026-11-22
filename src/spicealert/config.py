@@ -27,7 +27,7 @@ from spicealert.env import Paths, user_config_dir
 
 MODES = ("popup", "passive", "strict")
 NOTIFY = ("desktop", "none")
-ENGINES = ("auto", "falco", "none")
+ENGINES = ("auto", "falco", "tetragon", "none")
 
 
 @dataclass(frozen=True)

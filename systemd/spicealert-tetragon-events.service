@@ -1,0 +1,20 @@
+[Unit]
+Description=spicealert: forward Tetragon events to the journal
+Documentation=file:///usr/share/doc/spicealert/README.md
+After=tetragon.service
+ConditionPathExists=/usr/local/bin/tetragon
+
+[Service]
+# -F follows Tetragon's log rotation; journald stores one JSON event per line.
+ExecStart=/usr/bin/tail -n0 -F /var/log/tetragon/tetragon.log
+SyslogIdentifier=tetragon-events
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+
+[Install]
+WantedBy=multi-user.target

@@ -4,7 +4,7 @@ Guide for humans and coding agents working on spicealert. Read this before you c
 
 ## What this is
 
-spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu package `opensnitch`) for network connections and Falco for sensitive-file access. It turns a layered TOML config into their rule files and patches their config. It also runs blocklist and analyzer plugins and sends notifications. The engines do the actual interception; OpenSnitch provides the UI. Don't rebuild what they already do. See [docs/architecture.md](docs/architecture.md).
+spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu package `opensnitch`) for network connections, and Falco or Tetragon for sensitive-file access. It turns a layered TOML config into their rule files and patches their config. It also runs blocklist and analyzer plugins and sends notifications. The engines do the actual interception; OpenSnitch provides the UI. Don't rebuild what they already do. See [docs/architecture.md](docs/architecture.md).
 
 ## Repo map
 
@@ -19,6 +19,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 | `src/spicealert/watch.py` | engine-neutral file model: watch/readers presets, `files.*` validation, `Rule`s, lockout guard |
 | `src/spicealert/files.py` | pick the file engine, sync its files, event parsers |
 | `src/spicealert/falco.py` | Falco rules + config drop-in, alert parser |
+| `src/spicealert/tetragon.py` | Tetragon TracingPolicies (selector limits), export allowlist, event parser |
 | `src/spicealert/plugins.py` | run plugins, clean source output, write lists, parse findings |
 | `src/spicealert/notify.py` | journal + desktop notifications |
 | `src/spicealert/containers.py` | container IP → name (docker/podman inspect) for analyzer events |
@@ -32,7 +33,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 
 ## Invariants (don't break these)
 
-1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, and `spicealert.yaml` in Falco's `rules.d`/`config.d`. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
+1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, `spicealert.yaml` in Falco's `rules.d`/`config.d`, and `spicealert-*.yaml` plus `export-allowlist` in Tetragon's `tetragon.tp.d`/`tetragon.conf.d`. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
 2. **The user layer is whitelisted** (`Key.user` in `config.SCHEMA`). Root reads user files with `trusted=False`, which skips symlinks and files the user doesn't own.
 3. **The runtime uses the standard library only.** The .deb depends on Ubuntu packages, never PyPI. Dev tools are pinned exactly in `pyproject.toml`/`uv.lock` and `mise.toml`/`mise.lock`.
 4. **`apply` refuses to write anything if validation fails.**

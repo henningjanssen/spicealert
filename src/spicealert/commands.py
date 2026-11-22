@@ -443,6 +443,14 @@ def files_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
     ]
     if env.has_systemd() and files.installed(engine):
         checks.append((files.active(engine), f"{engine} service is active", files.FIX[engine]))
+    if engine == "tetragon" and cfg.files_block:
+        checks.append(
+            (
+                env.kernel_option("CONFIG_BPF_KPROBE_OVERRIDE") is not False,
+                "kernel can block file access (CONFIG_BPF_KPROBE_OVERRIDE)",
+                "this kernel can only alert on files.block entries",
+            )
+        )
     return checks
 
 

@@ -30,7 +30,8 @@ def test_rules_from_defaults(paths: Paths) -> None:
     ssh = rules["ssh-keys"]
     assert ssh.files.covers("/home/x/.ssh/id_ed25519") and ssh.files.covers("/root/.ssh/id_rsa")
     assert not ssh.files.covers("/home/x/.ssh/id_ed25519.pub")
-    assert "/usr/bin/ssh" in ssh.skip.exact and "/snap/firefox/" in ssh.skip.prefixes
+    assert "/usr/bin/ssh" in ssh.skip.exact and not ssh.skip.prefixes  # browsers: own files only
+    assert "/snap/firefox/" in rules["browser-secrets"].skip.prefixes
     assert rules["gpg"].files.prefixes == ("/home/a/.gnupg/private-keys-v1.d/",)
     assert rules["shadow"].severity == "critical" and not rules["shadow"].block
 

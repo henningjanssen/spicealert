@@ -5,7 +5,7 @@ Know when something on your Ubuntu machine talks to places it shouldn't, or read
 spicealert has two monitors with one config, one set of plugins and one place for alerts:
 
 - **Network:** [OpenSnitch](https://github.com/evilsocket/opensnitch), a per-program application firewall with a desktop UI.
-- **Sensitive files:** [Falco](https://falco.org), which watches who reads SSH keys, password hashes, cloud credentials, GPG keys, browser profiles and keyrings. See [Sensitive files](#sensitive-files).
+- **Sensitive files:** [Falco](https://falco.org) or [Tetragon](https://tetragon.io), your choice. They watch who reads SSH keys, password hashes, cloud credentials, GPG keys, browser profiles and keyrings; Tetragon can also block. See [Sensitive files](#sensitive-files).
 
 On top of OpenSnitch it adds:
 
@@ -32,12 +32,20 @@ Not covered:
 
 ## Sensitive files
 
-spicealert writes Falco rules for the files you watch and reports every read by a program you don't trust. Install Falco first (it is not in the Ubuntu archive), then check it:
+spicealert writes rules for the files you watch and reports every read by a program you don't trust. Install one engine first (neither is in the Ubuntu archive), then check it:
 
 ```sh
-sudo spicealert install falco   # Falco's signed apt repo, modern eBPF probe
+sudo spicealert install falco      # Falco's signed apt repo, modern eBPF probe
+sudo spicealert install tetragon   # or: Tetragon release tarball; can also block
 spicealert doctor
 ```
+
+| | Falco | Tetragon |
+|---|---|---|
+| Alerts on reads of watched files | yes | yes (on every open) |
+| Blocks (`files.block`) | no, alerts instead | yes, the program gets "permission denied" |
+| Its own extra detections | yes, Falco's default rules | no |
+| Upgrades | `apt upgrade` | `sudo spicealert install tetragon` again |
 
 | Watched by default | Files |
 |---|---|
@@ -48,7 +56,7 @@ spicealert doctor
 | `browser-secrets` | Firefox and Chromium/Chrome profiles (deb and snap) |
 | `keyrings` | GNOME Keyring, KWallet |
 
-Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`, `chromium`. Each alert names the program, the user and the file, once per program and file per day. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
+Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, and `firefox`/`chromium` for their own profiles. Each alert names the program, the user and the file, once per program and file per day. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
 
 ## Quick start
 
@@ -85,7 +93,7 @@ spicealert status
 | stop trusting it                        | `spicealert files unexclude /usr/bin/rsync`    |
 | block a program from files              | `spicealert files block curl-keys --program /usr/bin/curl --watch ssh-keys` (Tetragon only; Falco alerts) |
 | remove a block                          | `spicealert files unblock curl-keys`           |
-| see raw file-access events              | `journalctl -t falco`                          |
+| see raw file-access events              | `journalctl -t falco` or `journalctl -t tetragon-events` |
 | see which presets exist                 | `spicealert __complete presets`                |
 
 Shell completion works out of the box for bash, zsh and fish. For other setups use `eval "$(spicealert autocomplete zsh)"`.
@@ -127,10 +135,11 @@ forward_interfaces = ["docker0", "br-*", "podman*", "cni-podman*", "virbr*", "lx
                                # bridges whose traffic is intercepted; [] = this host only
 
 [files]
-engine = "auto"                # auto | falco | none
+engine = "auto"                # auto | falco | tetragon | none
 watch = ["ssh-keys", "shadow", "cloud-credentials", "gpg", "browser-secrets", "keyrings"]
 exclude = [
-  "openssh", "login", "gnupg", "gnome-keyring", "firefox", "chromium",
+  "openssh", "login", "gnupg", "gnome-keyring",
+  { program = "firefox", watch = ["browser-secrets"] },         # browsers: own profiles only
   { program = "/usr/bin/rsync", home = [".ssh/id_ed25519"] },   # trusted for this file only
 ]
 block = [{ name = "curl-keys", program = "/usr/bin/curl", watch = ["ssh-keys"] }]

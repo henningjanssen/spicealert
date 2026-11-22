@@ -15,7 +15,7 @@ from spicealert.env import Paths
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="spicealert",
-        description="Network and sensitive-file monitoring on top of OpenSnitch and Falco.",
+        description="Network and sensitive-file monitoring (OpenSnitch, Falco, Tetragon).",
         epilog="Any 'spicealert-<name>' program on PATH runs as 'spicealert <name>'.",
     )
     sub = p.add_subparsers(dest="command", required=True, metavar="<command>")

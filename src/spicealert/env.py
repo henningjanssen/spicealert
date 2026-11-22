@@ -107,6 +107,16 @@ def has_btf() -> bool:
     return Path("/sys/kernel/btf/vmlinux").exists()
 
 
+def kernel_option(name: str) -> bool | None:
+    """Is CONFIG_<x> built in or a module? None when the kernel config can't be read."""
+    path = Path(os.environ.get("KERNEL_CONFIG", f"/boot/config-{os.uname().release}"))
+    try:
+        text = path.read_text()
+    except OSError:
+        return None
+    return f"\n{name}=y" in f"\n{text}" or f"\n{name}=m" in f"\n{text}"
+
+
 def has_wslg() -> bool:
     return Path("/mnt/wslg").is_dir() or bool(os.environ.get("WAYLAND_DISPLAY"))
 

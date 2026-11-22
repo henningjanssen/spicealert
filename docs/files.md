@@ -1,8 +1,10 @@
 # Sensitive files
 
-spicealert doesn't watch files itself. A file-access engine (Falco) does that; spicealert turns `[files]` into the engine's rules and reads its alerts from the journal.
+spicealert doesn't watch files itself. A file-access engine does that, [Falco](https://falco.org) or [Tetragon](https://tetragon.io) (`files.engine`; `auto` uses whichever is installed, Falco first). spicealert turns `[files]` into the engine's rules and reads its alerts from the journal.
 
 ## How it fits together
+
+### Falco
 
 ```mermaid
 flowchart LR
@@ -16,6 +18,26 @@ flowchart LR
 ```
 
 `config.d/spicealert.yaml` turns on `json_output` and `syslog_output`, so alerts reach journald as `SYSLOG_IDENTIFIER=falco`. Falco reloads both files by itself. Falco's own default rules stay active, and their alerts are reported the same way.
+
+### Tetragon
+
+```mermaid
+flowchart LR
+  C[[files] config + presets] --> A[spicealert apply]
+  A --> P[/etc/tetragon/tetragon.tp.d/spicealert-*.yaml/]
+  A --> L[/etc/tetragon/tetragon.conf.d/export-allowlist/]
+  P & L --> T[tetragon, restarted on change]
+  T --> G[/var/log/tetragon/tetragon.log/]
+  G -- tail -F --> S[spicealert-tetragon-events.service]
+  S --> J[(journald)]
+```
+
+- The policies hook `security_file_open`, so Tetragon reports opens (for reading or writing) of watched files, filtered in the kernel.
+- `export-allowlist` limits Tetragon's export to these kprobe events; without it every process start is logged too.
+- Tetragon loads policies only at start, so `apply` restarts it when a policy changed.
+- `spicealert-tetragon-events.service` copies the export file into journald (`SYSLOG_IDENTIFIER=tetragon-events`), so `analyze` and the optional log stack read one place.
+- Tetragon selectors are limited (5 per hook, 8 files each), so a rule may become several policies (`spicealert-ssh-keys`, `spicealert-ssh-keys-2`).
+- A selector takes one program condition. When a rule's trusted readers mix exact paths and prefixes (`/snap/firefox/`), all of them match as prefixes there: `/usr/bin/ssh` then also covers `/usr/bin/sshfs`. The defaults avoid the mix by trusting browsers only for `browser-secrets`.
 
 ## Presets
 
@@ -68,9 +90,10 @@ block = [
 ]
 ```
 
+- Blocking needs Tetragon and a kernel with `CONFIG_BPF_KPROBE_OVERRIDE` (Ubuntu's has it; `spicealert doctor` checks). The program gets "permission denied" (EPERM), and the denial is reported as `critical`.
 - With `program`, only that program is blocked. Without it, every program is blocked except those in `except` and the trusted readers in `files.exclude`.
 - Every block is reported as `critical`.
-- **Falco cannot block.** With Falco, block entries only raise critical alerts, and `validate` says so.
+- **Falco cannot block.** With Falco, block entries only raise critical alerts, and `validate` says so. The same happens on a kernel without override support (`apply` warns).
 - `validate` refuses a block on the `shadow` files that would also block the `login` readers, because that locks everyone out.
 
 ## Commands
@@ -92,4 +115,4 @@ See [plugins.md](plugins.md#analyzers). File events have `"kind": "file"`.
 
 - Reads through file descriptors opened before the engine started.
 - Programs inside containers are reported with their path inside the container.
-- Writes and deletions: only reads are watched.
+- Writes and deletions with Falco: only reads are watched. Tetragon reports every open, also for writing; renames and deletions are not watched.

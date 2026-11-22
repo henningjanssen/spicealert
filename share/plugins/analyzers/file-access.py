@@ -23,7 +23,7 @@ for line in sys.stdin:
     if key in keys:
         continue
     keys.add(key)
-    verb = "was denied reading" if e["access"] == "denied" else "read"
+    verb = {"denied": "was denied access to", "open": "opened"}.get(e["access"], "read")
     what = e["path"] or e.get("output") or "a watched file"
     print(f"{e['severity']}\t{e['process'] or '?'} (uid {e['uid']}) {verb} {what} [{e['rule']}]")
 

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from spicealert import config, env, falco, journal, watch
+from spicealert import config, env, falco, journal, tetragon, watch
 from spicealert.config import Config
 from spicealert.env import Paths
 
-ENGINES = ("falco",)
-FIX = {"falco": "sudo systemctl enable --now falco-modern-bpf.service"}
+ENGINES = ("falco", "tetragon")
+FIX = {
+    "falco": "sudo systemctl enable --now falco-modern-bpf.service",
+    "tetragon": "sudo systemctl enable --now tetragon.service",
+}
 
 
 def installed(engine: str) -> bool:
@@ -15,7 +18,7 @@ def installed(engine: str) -> bool:
 
 
 def active(engine: str) -> bool:
-    return falco.active() if engine == "falco" else False
+    return {"falco": falco.active, "tetragon": tetragon.active}[engine]()
 
 
 def resolve(cfg: Config) -> str:
@@ -36,12 +39,30 @@ def apply(cfg: Config, paths: Paths) -> tuple[str, list[str]]:
     done: list[str] = []
     if engine != "falco" and falco.remove(paths.falco_etc):
         done.append(f"removed spicealert files from {paths.falco_etc}")
-    if engine == "falco" and falco.sync(paths.falco_etc, rules(cfg, paths)):
+    if engine != "tetragon" and tetragon.remove(paths.tetragon_etc):
+        done.append(f"removed spicealert files from {paths.tetragon_etc}")
+        _restart_tetragon()
+    file_rules = rules(cfg, paths) if engine != "none" else []
+    if engine == "falco" and falco.sync(paths.falco_etc, file_rules):
         done.append(f"updated {paths.falco_etc / falco.RULES_FILE}")
+    if engine == "tetragon":
+        override = env.kernel_option("CONFIG_BPF_KPROBE_OVERRIDE") is not False
+        if not override and any(r.block for r in file_rules):
+            done.append("warning: kernel lacks CONFIG_BPF_KPROBE_OVERRIDE, blocks only alert")
+        if tetragon.sync(paths.tetragon_etc, file_rules, override=override):
+            done.append(f"updated {paths.tetragon_etc / tetragon.POLICY_DIR}")
+            _restart_tetragon()
+    if env.has_systemd():
+        tetragon.events_service(engine == "tetragon" and installed("tetragon"))
     if engine != "none" and not installed(engine):
         done.append(f"warning: {engine} is not installed (sudo spicealert install {engine})")
     return engine, done
 
 
+def _restart_tetragon() -> None:
+    if env.has_systemd() and installed("tetragon"):
+        tetragon.restart()
+
+
 def parsers() -> dict[str, journal.Parser]:
-    return {falco.IDENTIFIER: falco.parse}
+    return {falco.IDENTIFIER: falco.parse, tetragon.IDENTIFIER: tetragon.parse}

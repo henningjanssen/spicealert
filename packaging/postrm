@@ -4,6 +4,9 @@ if [ "${1:-}" = purge ]; then
   # Only spicealert-owned rules; rules made in the OpenSnitch UI stay.
   rm -f /etc/opensnitchd/rules/spicealert-*.json
   rm -rf /var/lib/spicealert
+  # File-engine files spicealert generated; Falco reloads, Tetragon is restarted below.
+  rm -f /etc/falco/rules.d/spicealert.yaml /etc/falco/config.d/spicealert.yaml
+  rm -f /etc/tetragon/tetragon.tp.d/spicealert-*.yaml /etc/tetragon/tetragon.conf.d/export-allowlist
   # Drop our tagged system-firewall rules (container interception) and InterceptUnknown.
   if command -v python3 >/dev/null; then
     python3 -I - <<'PY' || true
@@ -24,7 +27,7 @@ if cfg.exists():
 PY
   fi
   if [ -d /run/systemd/system ]; then
-    systemctl try-restart opensnitch.service || true
+    systemctl try-restart opensnitch.service tetragon.service || true
   fi
 fi
 if [ -d /run/systemd/system ]; then
