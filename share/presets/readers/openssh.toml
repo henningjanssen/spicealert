@@ -1,0 +1,14 @@
+description = "OpenSSH client and server"
+programs = [
+  "/usr/bin/ssh",
+  "/usr/bin/ssh-add",
+  "/usr/bin/ssh-agent",
+  "/usr/bin/ssh-keygen",
+  "/usr/bin/scp",
+  "/usr/bin/sftp",
+  "/usr/sbin/sshd",
+  "/usr/lib/openssh/sshd-session",
+  "/usr/lib/openssh/sshd-auth",
+  "/usr/lib/openssh/ssh-keysign",
+  "/usr/lib/openssh/ssh-sk-helper",
+]

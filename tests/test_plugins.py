@@ -91,6 +91,7 @@ def _analyzer(name: str, events: list[dict[str, object]], state: Path) -> str:
 
 
 EVENT = {
+    "kind": "net",
     "process": "/usr/bin/curl",
     "dst_host": "evil.example.com",
     "dst_ip": "1.2.3.4",

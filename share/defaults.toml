@@ -1,5 +1,5 @@
 # Shipped defaults. Do not edit: override in /etc/spicealert/spicealert.toml or conf.d/.
-analyzers = ["blocklist-hits"]
+analyzers = ["blocklist-hits", "file-access"]
 notify = "desktop"
 notify_users = ["@sudo"]
 
@@ -11,3 +11,10 @@ sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
 # Bridges whose outgoing traffic is intercepted like local programs: Docker
 # (docker0, br-*), Podman, libvirt VMs, LXD. Set to [] to monitor only this host.
 forward_interfaces = ["docker0", "br-*", "podman*", "cni-podman*", "virbr*", "lxdbr*"]
+
+[files]
+# auto: Falco if installed, else Tetragon, else off. Install one: sudo spicealert install falco
+engine = "auto"
+watch = ["ssh-keys", "shadow", "cloud-credentials", "gpg", "browser-secrets", "keyrings"]
+# Trusted readers: never alerted (readers presets or absolute program paths)
+exclude = ["openssh", "login", "gnupg", "gnome-keyring", "firefox", "chromium"]

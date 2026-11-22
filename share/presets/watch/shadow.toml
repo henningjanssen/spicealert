@@ -1,0 +1,3 @@
+description = "password and group hashes"
+severity = "critical"
+paths = ["/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-"]

@@ -11,12 +11,24 @@ import time
 from importlib import resources
 from pathlib import Path
 
-from spicealert import config, containers, env, journal, notify, opensnitch, plugins, rules
+from spicealert import (
+    config,
+    containers,
+    env,
+    files,
+    journal,
+    notify,
+    opensnitch,
+    plugins,
+    rules,
+    watch,
+)
 from spicealert.config import Config, Problem
 from spicealert.env import Paths
 
 SHELLS = {"bash": "spicealert.bash", "zsh": "_spicealert", "fish": "spicealert.fish"}
 MAX_DESKTOP_PER_RUN = 5
+ENV_PREFIXES = ("SPICEALERT_", "OPENSNITCH_", "OSRELEASE_", "FALCO_", "TETRAGON_")
 PROFILE_MARK = "# spicealert: start the OpenSnitch UI (WSLg)"
 
 
@@ -44,7 +56,7 @@ def _require_root(what: str) -> None:
 
 def _sudo_self(args: list[str]) -> None:
     """Re-run spicealert with sudo, keeping path overrides used by checkouts and tests."""
-    keep = [k for k in os.environ if k.startswith(("SPICEALERT_", "OPENSNITCH_", "OSRELEASE_"))]
+    keep = [k for k in os.environ if k.startswith(ENV_PREFIXES)]
     cmd = ["sudo"] + ([f"--preserve-env={','.join(keep)}"] if keep else [])
     if not env.which("sudo"):
         raise CommandError(f"needs root: run 'spicealert {' '.join(args)}' as root")
@@ -62,8 +74,12 @@ def cmd_validate(paths: Paths, files: list[str], user: bool) -> int:
         for f in files:
             targets = sorted(Path(f).rglob("*.toml")) if Path(f).is_dir() else [Path(f)]
             for t in targets:
-                if t.parent.name == "exclude" and t.parent.parent.name == "presets":
+                kind = t.parent.name if t.parent.parent.name == "presets" else ""
+                if kind == "exclude":
                     problems += config.check_preset(t)
+                elif kind in ("watch", "readers"):
+                    err = watch.check_preset(t, kind)
+                    problems += [Problem(t, 1, f"invalid {kind} preset: {err}")] if err else []
                 else:
                     problems += config.parse_file(t, user=user)[1]
     else:
@@ -116,6 +132,9 @@ def cmd_apply(paths: Paths, for_user: int | None) -> int:
             changed = True
         if changed and env.has_systemd():
             opensnitch.restart_daemon()
+        _, done = files.apply(cfg, paths)
+        for msg in done:
+            print(msg, file=sys.stderr if msg.startswith("warning") else sys.stdout)
     for name in written:
         print("wrote rule", name)
     for name in removed:
@@ -208,6 +227,47 @@ def cmd_mode(paths: Paths, mode: str, argv: list[str]) -> int:
     return cmd_apply(paths, None)
 
 
+def describe_files_entry(item: config.Exclude) -> str:
+    if isinstance(item, str):
+        return item
+    head = item.get("name") or item.get("program", "")
+    limits = [
+        f"{k} {' '.join(item[k])}" for k in ("watch", "paths", "home", "except") if item.get(k)
+    ]
+    if item.get("name") and item.get("program"):
+        limits.insert(0, f"program {item['program']}")
+    return f"{head} ({'; '.join(limits)})"
+
+
+def cmd_files_edit(
+    paths: Paths, key: str, item: config.Exclude, argv: list[str], *, add: bool
+) -> int:
+    """files exclude/unexclude/block/unblock: edit 50-local.toml, then apply."""
+    if add and (err := config.ENTRY_CHECKS[key](item)):
+        raise CommandError(err)
+    if not env.is_root():
+        _sudo_self(argv)
+        return 0
+    dropin = config.local_dropin(paths, user=False)
+    before = dropin.read_text() if dropin.exists() else None
+    name = watch.entry_name(item)
+    if add:
+        config.edit_dropin(dropin, key, add=item)
+    else:
+        config.edit_dropin(dropin, key, remove=name)
+    _cfg, problems = config.load(paths, with_user=False)
+    if config.errors(problems):
+        _report(problems)
+        if before is None:
+            dropin.unlink()
+        else:
+            dropin.write_text(before)
+        raise CommandError(f"not changed: {dropin} would be invalid (see above)")
+    what = describe_files_entry(item) if add else f"'{name}'"
+    print(f"{'added' if add else 'removed'} {key} {what} in {dropin}")
+    return cmd_apply(paths, None)
+
+
 # --- plugins -----------------------------------------------------------------------------
 
 
@@ -236,11 +296,13 @@ def cmd_update(paths: Paths) -> int:
 def cmd_analyze(paths: Paths) -> int:
     _require_root("analyze")
     cfg = _load(paths, with_user=False)
-    events = list(journal.read_new(paths.state / "journal.cursor"))
+    parsers = {journal.IDENTIFIER: journal.parse_csv, **files.parsers()}
+    events = list(journal.read_new(paths.state / "journal.cursor", parsers))
     if not events or not cfg.analyzers:
         return 0
     mapping = containers.ip_map() if cfg.forward_interfaces else {}
-    stdin = plugins.events_jsonl(containers.annotate(events, mapping))
+    net = containers.annotate([e for e in events if e["kind"] == "net"], mapping)
+    stdin = plugins.events_jsonl(net + [e for e in events if e["kind"] != "net"])
     available = config.plugins(paths, "analyzers")
     findings: list[plugins.Finding] = []
     for name in cfg.analyzers:
@@ -273,9 +335,9 @@ def cmd_status(paths: Paths) -> int:
     print(f"exclusions:  {', '.join(map(describe_exclude, cfg.exclude)) or '-'}")
     print(f"yours only:  {', '.join(map(describe_exclude, cfg.user_exclude)) or '-'}")
     for kind in rules.LIST_KINDS:
-        files = sorted((paths.lists_dir / kind).glob("*.txt"))
-        n = sum(f.read_text().count("\n") for f in files)
-        print(f"{kind + ':':<12} {n} entries from {len(files)} source(s)")
+        lists = sorted((paths.lists_dir / kind).glob("*.txt"))
+        n = sum(f.read_text().count("\n") for f in lists)
+        print(f"{kind + ':':<12} {n} entries from {len(lists)} source(s)")
     try:
         last = json.loads((paths.state / "last-update.json").read_text())
         stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(last["time"]))
@@ -283,6 +345,9 @@ def cmd_status(paths: Paths) -> int:
         print(f"last update: {stamp}{failed}")
     except (OSError, ValueError, KeyError):
         print("last update: never (run: sudo spicealert update)")
+    print(f"files:       engine {files.resolve(cfg)}, watching {', '.join(cfg.files_watch) or '-'}")
+    print(f"trusted:     {', '.join(map(describe_files_entry, cfg.files_exclude)) or '-'}")
+    print(f"blocked:     {', '.join(map(describe_files_entry, cfg.files_block)) or '-'}")
     if config.errors(problems):
         print("config:      INVALID (run: spicealert validate)")
     return 0
@@ -345,6 +410,7 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
                 f"{paths.system_fw}; or set net.forward_interfaces = [] to monitor only this host",
             )
         )
+    checks += files_checks(cfg_now)
     problems = config.load(paths)[1]
     checks.append((not config.errors(problems), "configuration is valid", "spicealert validate"))
     settings = opensnitch.ui_settings_path(Path.home())
@@ -363,6 +429,20 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
                 "update WSL ('wsl --update') on Windows 11",
             )
         )
+    return checks
+
+
+def files_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
+    engine = files.resolve(cfg)
+    if engine == "none":
+        none_ok = None if cfg.files_engine == "auto" else True  # warn only when not chosen
+        return [(none_ok, "a file-access engine is in use", "sudo spicealert install falco")]
+    checks: list[tuple[bool | None, str, str]] = [
+        (env.has_btf(), "kernel has BTF (/sys/kernel/btf/vmlinux)", f"{engine} needs a BTF kernel"),
+        (files.installed(engine), f"{engine} is installed", f"sudo spicealert install {engine}"),
+    ]
+    if env.has_systemd() and files.installed(engine):
+        checks.append((files.active(engine), f"{engine} service is active", files.FIX[engine]))
     return checks
 
 
@@ -406,6 +486,14 @@ def complete_words(paths: Paths, kind: str, builtin: list[str]) -> list[str]:
             return sorted(config.plugins(paths, kind))
         case "net":
             return ["exclude", "unexclude", "mode"]
+        case "files":
+            return ["exclude", "unexclude", "block", "unblock"]
+        case "watch" | "readers":
+            return sorted(config.presets(paths, kind))
+        case "files-excluded" | "files-blocked":
+            cfg, _ = config.load(paths)
+            entries = cfg.files_exclude if kind == "files-excluded" else cfg.files_block
+            return sorted({watch.entry_name(i) for i in entries})
         case "modes":
             return list(config.MODES)
         case "shells":

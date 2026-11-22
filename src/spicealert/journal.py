@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -44,21 +44,25 @@ def parse_csv(message: str) -> dict[str, Any] | None:
         return None
     if event["action"] not in ("allow", "deny", "reject"):
         return None
+    event["kind"] = "net"
     return event
 
 
-def read_new(cursor_file: Path, *, since: str = "-15min") -> Iterator[dict[str, Any]]:
+Parser = Callable[[str], dict[str, Any] | None]
+
+
+def read_new(
+    cursor_file: Path, parsers: dict[str, Parser] | None = None, *, since: str = "-15min"
+) -> Iterator[dict[str, Any]]:
     """Events logged after the saved cursor; journalctl updates the cursor file itself.
-    Without a cursor (first run) only events from `since` on are returned."""
+    Without a cursor (first run) only events from `since` on are returned.
+
+    `parsers` maps SYSLOG_IDENTIFIERs to message parsers (default: OpenSnitch's CSV);
+    journalctl ORs repeated matches on the same field."""
+    parsers = parsers or {IDENTIFIER: parse_csv}
     cursor_file.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "journalctl",
-        "--no-pager",
-        "-o",
-        "json",
-        f"SYSLOG_IDENTIFIER={IDENTIFIER}",
-        f"--cursor-file={cursor_file}",
-    ]
+    cmd = ["journalctl", "--no-pager", "-o", "json", f"--cursor-file={cursor_file}"]
+    cmd += [f"SYSLOG_IDENTIFIER={ident}" for ident in parsers]
     if not cursor_file.exists():
         cmd.append(f"--since={since}")
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
@@ -68,9 +72,10 @@ def read_new(cursor_file: Path, *, since: str = "-15min") -> Iterator[dict[str, 
         except ValueError:
             continue
         msg = entry.get("MESSAGE")
-        if not isinstance(msg, str):  # journald stores non-UTF-8 messages as byte arrays
+        parse = parsers.get(entry.get("SYSLOG_IDENTIFIER", ""))
+        if not isinstance(msg, str) or parse is None:  # non-UTF-8 messages are byte arrays
             continue
-        event = parse_csv(msg)
+        event = parse(msg)
         if event:
             event["time"] = int(entry.get("__REALTIME_TIMESTAMP", 0)) // 1_000_000
             yield event

@@ -1,6 +1,6 @@
 # Architecture
 
-spicealert does not inspect packets. OpenSnitch does that; spicealert configures it and reacts to what it logs.
+spicealert does not inspect packets or file access. OpenSnitch and Falco do that; spicealert configures them and reacts to what they log. The file side is described in [files.md](files.md).
 
 ## Components
 

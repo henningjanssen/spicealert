@@ -15,7 +15,7 @@ from spicealert.env import Paths
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="spicealert",
-        description="Outbound traffic monitoring on top of OpenSnitch.",
+        description="Network and sensitive-file monitoring on top of OpenSnitch and Falco.",
         epilog="Any 'spicealert-<name>' program on PATH runs as 'spicealert <name>'.",
     )
     sub = p.add_subparsers(dest="command", required=True, metavar="<command>")
@@ -54,6 +54,35 @@ def build_parser() -> argparse.ArgumentParser:
             )
     m = nsub.add_parser("mode", help="popup | passive | strict")
     m.add_argument("mode", choices=MODES)
+    f = sub.add_parser("files", help="sensitive-file monitoring: trusted readers, blocks")
+    fsub = f.add_subparsers(dest="files_command", required=True, metavar="<command>")
+    fe = fsub.add_parser("exclude", help="trust a program: no alerts when it reads watched files")
+    fe.add_argument("item", help="readers preset or absolute program path")
+    fb = fsub.add_parser("block", help="deny reads of files (Tetragon; Falco only alerts)")
+    fb.add_argument("item", metavar="name", help="a name for this block")
+    who = fb.add_mutually_exclusive_group()
+    who.add_argument("--program", help="block only this program (preset or path)")
+    who.add_argument(
+        "--except",
+        action="append",
+        default=[],
+        dest="except_",
+        help="block every program but these and the trusted readers; repeatable",
+    )
+    for parser, what in (
+        (fe, "only for files of this watch preset"),
+        (fb, "files of this watch preset"),
+    ):
+        parser.add_argument("--watch", action="append", default=[], help=f"{what}; repeatable")
+        parser.add_argument(
+            "--path",
+            action="append",
+            default=[],
+            dest="file_paths",
+            help="a file: absolute, or '~/x' in every home; trailing '/' = directory; repeatable",
+        )
+    fsub.add_parser("unexclude", help="stop trusting a program").add_argument("item")
+    fsub.add_parser("unblock", help="remove a block by name").add_argument("item", metavar="name")
     sub.add_parser("update", help="refresh blocklists from source plugins (root)")
     sub.add_parser("analyze", help="run analyzer plugins on new connections (root)")
     sub.add_parser("status", help="show what spicealert is doing")
@@ -104,7 +133,23 @@ def exclude_item(args: argparse.Namespace) -> config.Exclude:
     )
 
 
-def dispatch(args: argparse.Namespace, paths: Paths, argv: list[str], builtin: list[str]) -> int:
+def files_item(args: argparse.Namespace) -> config.Exclude:
+    """files exclude/block arguments -> the config entry (validated by the caller)."""
+    if args.files_command in ("unexclude", "unblock"):
+        return str(args.item)
+    paths = [p for p in args.file_paths if not p.startswith("~/")]
+    home = [p.removeprefix("~/") for p in args.file_paths if p.startswith("~/")]
+    limits = {"watch": args.watch, "paths": paths, "home": home}
+    limits = {k: v for k, v in limits.items() if v}
+    if args.files_command == "exclude":
+        return {"program": args.item, **limits} if limits else str(args.item)
+    who = {"program": args.program} if args.program else {}
+    return {"name": args.item, **limits, **who} | ({"except": args.except_} if args.except_ else {})
+
+
+def dispatch(  # noqa: PLR0912 one case per subcommand
+    args: argparse.Namespace, paths: Paths, argv: list[str], builtin: list[str]
+) -> int:
     match args.command:
         case "validate":
             return commands.cmd_validate(paths, args.files, args.user)
@@ -116,6 +161,10 @@ def dispatch(args: argparse.Namespace, paths: Paths, argv: list[str], builtin: l
             return commands.cmd_user_init(paths)
         case "net" if args.net_command == "mode":
             return commands.cmd_mode(paths, args.mode, argv)
+        case "files":
+            key = "files.block" if "block" in args.files_command else "files.exclude"
+            add = not args.files_command.startswith("un")
+            return commands.cmd_files_edit(paths, key, files_item(args), argv, add=add)
         case "net":
             add = args.net_command == "exclude"
             return commands.cmd_exclude(paths, exclude_item(args), args.user, argv, add=add)

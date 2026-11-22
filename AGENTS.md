@@ -4,7 +4,7 @@ Guide for humans and coding agents working on spicealert. Read this before you c
 
 ## What this is
 
-spicealert is a thin layer over OpenSnitch 1.6 (Ubuntu package `opensnitch`). It turns a layered TOML config into OpenSnitch rule files and patches OpenSnitch's config. It also runs blocklist and analyzer plugins and sends notifications. OpenSnitch does the actual interception and provides the UI. Don't rebuild what OpenSnitch already does. See [docs/architecture.md](docs/architecture.md).
+spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu package `opensnitch`) for network connections and Falco for sensitive-file access. It turns a layered TOML config into their rule files and patches their config. It also runs blocklist and analyzer plugins and sends notifications. The engines do the actual interception; OpenSnitch provides the UI. Don't rebuild what they already do. See [docs/architecture.md](docs/architecture.md).
 
 ## Repo map
 
@@ -15,7 +15,10 @@ spicealert is a thin layer over OpenSnitch 1.6 (Ubuntu package `opensnitch`). It
 | `src/spicealert/config.py` | layer discovery, validation (`file:line` problems), merge, presets/plugins lookup, drop-in writer |
 | `src/spicealert/rules.py` | OpenSnitch rule JSON, `sync()` of spicealert-owned rule files |
 | `src/spicealert/opensnitch.py` | patch `default-config.json` and the UI's `settings.conf` |
-| `src/spicealert/journal.py` | read connection events (CSV via syslog) from journald |
+| `src/spicealert/journal.py` | read events from journald by syslog identifier; OpenSnitch's CSV parser |
+| `src/spicealert/watch.py` | engine-neutral file model: watch/readers presets, `files.*` validation, `Rule`s, lockout guard |
+| `src/spicealert/files.py` | pick the file engine, sync its files, event parsers |
+| `src/spicealert/falco.py` | Falco rules + config drop-in, alert parser |
 | `src/spicealert/plugins.py` | run plugins, clean source output, write lists, parse findings |
 | `src/spicealert/notify.py` | journal + desktop notifications |
 | `src/spicealert/containers.py` | container IP → name (docker/podman inspect) for analyzer events |
@@ -29,7 +32,7 @@ spicealert is a thin layer over OpenSnitch 1.6 (Ubuntu package `opensnitch`). It
 
 ## Invariants (don't break these)
 
-1. **spicealert owns only what it tags**: `spicealert-*` rule files, and the system-firewall rules whose `Description` starts with `spicealert:`. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
+1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, and `spicealert.yaml` in Falco's `rules.d`/`config.d`. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
 2. **The user layer is whitelisted** (`Key.user` in `config.SCHEMA`). Root reads user files with `trusted=False`, which skips symlinks and files the user doesn't own.
 3. **The runtime uses the standard library only.** The .deb depends on Ubuntu packages, never PyPI. Dev tools are pinned exactly in `pyproject.toml`/`uv.lock` and `mise.toml`/`mise.lock`.
 4. **`apply` refuses to write anything if validation fails.**
@@ -43,6 +46,7 @@ spicealert is a thin layer over OpenSnitch 1.6 (Ubuntu package `opensnitch`). It
 - **Add a subcommand:** add a parser in `cli.build_parser` (grouped ones under `net`), a `case` in `cli.dispatch`, and a `cmd_*` in `commands.py` that calls module functions. Completion picks it up via `__complete commands`. Add a test in `tests/test_cli.py`.
 - **Add an exclusion preset:** add `share/presets/exclude/<name>.toml` with `description` and `regex`. The regex must use syntax that is valid in both Go and Python and match the full `process.path`, anchored with `^…$`. Add the real paths to `tests/test_rules.py`.
 - **Add a source or analyzer:** read [docs/plugins.md](docs/plugins.md). Put it in `share/plugins/<kind>/`, make it executable, and add a test.
+- **Add a watch or readers preset:** add `share/presets/{watch,readers}/<name>.toml` (format in [docs/files.md](docs/files.md)); `tests/test_watch.py` checks every shipped preset. Program paths must be the resolved executable.
 - **Change OpenSnitch interaction:** check the 1.6 sources first. The formats in `rules.py`, `journal.py` and `opensnitch.py` cite the upstream files they mirror.
 
 ## Workflow

@@ -6,7 +6,7 @@ _spicealert() {
     return
   fi
   local cmd=$words[2]
-  if [[ $cmd == net ]]; then
+  if [[ $cmd == net || $cmd == files ]]; then
     if (( CURRENT == 3 )); then
       compadd -- ${(f)"$(spicealert __complete $cmd)"}
       return
@@ -17,6 +17,10 @@ _spicealert() {
     net-exclude) _alternatives "presets:preset:(${(f)"$(spicealert __complete presets)"})" 'files:program:_files' ;;
     net-unexclude) compadd -- --user ${(f)"$(spicealert __complete excluded)"} ;;
     net-mode) compadd -- ${(f)"$(spicealert __complete modes)"} ;;
+    files-exclude) compadd -- --watch --path ${(f)"$(spicealert __complete readers)"} ;;
+    files-block) compadd -- --watch --path --program --except ${(f)"$(spicealert __complete watch)"} ;;
+    files-unexclude) compadd -- ${(f)"$(spicealert __complete files-excluded)"} ;;
+    files-unblock) compadd -- ${(f)"$(spicealert __complete files-blocked)"} ;;
     autocomplete) compadd -- ${(f)"$(spicealert __complete shells)"} ;;
     validate) _files ;;
     apply) compadd -- --for-user ;;

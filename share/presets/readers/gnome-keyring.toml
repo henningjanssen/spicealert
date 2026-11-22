@@ -1,0 +1,2 @@
+description = "GNOME Keyring and KWallet daemons"
+programs = ["/usr/bin/gnome-keyring-daemon", "/usr/bin/kwalletd6", "/usr/bin/kwalletd5", "/usr/bin/ksecretd"]

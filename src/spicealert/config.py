@@ -22,10 +22,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from spicealert import watch
 from spicealert.env import Paths, user_config_dir
 
 MODES = ("popup", "passive", "strict")
 NOTIFY = ("desktop", "none")
+ENGINES = ("auto", "falco", "none")
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,10 @@ SCHEMA: dict[str, Key] = {
     "net.exclude": Key(list, user=True),
     "net.sources": Key(list, user=False),
     "net.forward_interfaces": Key(list, user=False),
+    "files.engine": Key(str, user=False, choices=ENGINES),
+    "files.watch": Key(list, user=False),
+    "files.exclude": Key(list, user=False),
+    "files.block": Key(list, user=False),
 }
 SECTIONS = sorted({k.split(".")[0] for k in SCHEMA if "." in k})
 LIST_KEYS = tuple(k for k, v in SCHEMA.items() if v.type is list)
@@ -129,6 +135,10 @@ class Config:
     notify_users: list[str] = field(default_factory=list)
     forward_interfaces: list[str] = field(default_factory=list)
     user_exclude: list[Exclude] = field(default_factory=list)  # user layer, uid-scoped
+    files_engine: str = "auto"
+    files_watch: list[str] = field(default_factory=list)
+    files_exclude: list[Exclude] = field(default_factory=list)
+    files_block: list[dict[str, Any]] = field(default_factory=list)
     origin: dict[str, list[Path]] = field(default_factory=dict)
 
 
@@ -189,7 +199,12 @@ def _iface_error(item: object) -> str | None:
 
 
 # Per-entry validators of list keys; other lists must hold non-empty strings.
-ENTRY_CHECKS = {"net.exclude": exclude_error, "net.forward_interfaces": _iface_error}
+ENTRY_CHECKS = {
+    "net.exclude": exclude_error,
+    "net.forward_interfaces": _iface_error,
+    "files.exclude": watch.exclude_error,
+    "files.block": watch.block_error,
+}
 
 
 def value_error(key: str, spec: Key, value: object) -> str | None:
@@ -257,7 +272,7 @@ def merge(layers: list[Layer]) -> Config:
                     current.clear()
                 for item in value:
                     if isinstance(item, str) and item.startswith("!"):
-                        current[:] = [x for x in current if program_of(x) != item[1:]]
+                        current[:] = [x for x in current if watch.entry_name(x) != item[1:]]
                     elif item not in current:
                         current.append(item)
             else:
@@ -300,13 +315,16 @@ class Preset:
     description: str
 
 
-def preset_dirs(paths: Paths) -> list[Path]:
-    return [paths.etc / "presets" / "exclude", paths.share / "presets" / "exclude"]
+PRESET_KINDS = ("exclude", "watch", "readers")  # net exclusions, watched files, trusted readers
 
 
-def presets(paths: Paths) -> dict[str, Path]:
+def preset_dirs(paths: Paths, kind: str = "exclude") -> list[Path]:
+    return [paths.etc / "presets" / kind, paths.share / "presets" / kind]
+
+
+def presets(paths: Paths, kind: str = "exclude") -> dict[str, Path]:
     found: dict[str, Path] = {}
-    for d in reversed(preset_dirs(paths)):  # /etc overrides shipped presets
+    for d in reversed(preset_dirs(paths, kind)):  # /etc overrides shipped presets
         for f in sorted(d.glob("*.toml")):
             found[f.stem] = f
     return found
@@ -366,6 +384,31 @@ def check_refs(cfg: Config, paths: Paths) -> list[Problem]:
             for name in getattr(cfg, key)
             if name not in avail
         ]
+    return problems + _check_file_refs(cfg, paths, where)
+
+
+def _check_file_refs(cfg: Config, paths: Paths, where: Any) -> list[Problem]:
+    watches, readers = presets(paths, "watch"), presets(paths, "readers")
+    problems: list[Problem] = []
+    used: dict[str, set[str]] = {"watch": set(cfg.files_watch), "readers": set()}
+    for key in ("files_exclude", "files_block"):
+        for entry in getattr(cfg, key):
+            items = [entry] if isinstance(entry, str) else [entry.get("program", "")]
+            items += [] if isinstance(entry, str) else entry.get("except", [])
+            used["readers"] |= {i for i in items if i and not i.startswith("/")}
+            used["watch"] |= set([] if isinstance(entry, str) else entry.get("watch", []))
+    for kind, known in (("watch", watches), ("readers", readers)):
+        key = "files_watch" if kind == "watch" else "files_exclude"
+        for name in sorted(used[kind]):
+            if name not in known:
+                problems.append(Problem(where(key), 1, f"unknown {kind} preset '{name}'"))
+            elif err := watch.check_preset(known[name], kind):
+                problems.append(Problem(known[name], 1, f"invalid {kind} preset: {err}"))
+    if not problems and (err := watch.lockout_error(cfg, watches, readers)):
+        problems.append(Problem(where("files_block"), 1, err))
+    if cfg.files_block and cfg.files_engine == "falco":
+        msg = "Falco cannot block: files.block entries only raise critical alerts"
+        problems.append(Problem(where("files_block"), 1, msg, warning=True))
     return problems
 
 
@@ -418,7 +461,7 @@ def edit_dropin(
         if add is not None:
             items = [i for i in items if i != add] + [add]
         if remove is not None:
-            items = [i for i in items if program_of(i).lstrip("!") != remove]
+            items = [i for i in items if watch.entry_name(i).lstrip("!") != remove]
             items.append(f"!{remove}")
         data[key] = items
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,95 @@
+# Sensitive files
+
+spicealert doesn't watch files itself. A file-access engine (Falco) does that; spicealert turns `[files]` into the engine's rules and reads its alerts from the journal.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  C[[files] config + presets] --> A[spicealert apply]
+  A --> R[/etc/falco/rules.d/spicealert.yaml/]
+  A --> K[/etc/falco/config.d/spicealert.yaml/]
+  R & K --> F[falco]
+  F -- JSON alerts via syslog --> J[(journald)]
+  J -- analyze, every minute --> P[file-access analyzer]
+  P --> N[journal + notifications]
+```
+
+`config.d/spicealert.yaml` turns on `json_output` and `syslog_output`, so alerts reach journald as `SYSLOG_IDENTIFIER=falco`. Falco reloads both files by itself. Falco's own default rules stay active, and their alerts are reported the same way.
+
+## Presets
+
+| Kind | Shipped in | Yours in | Format |
+|---|---|---|---|
+| watch (files) | `/usr/share/spicealert/presets/watch/` | `/etc/spicealert/presets/watch/` | `description`, `severity` (info, warning, critical), `paths`, `home` |
+| readers (programs) | `/usr/share/spicealert/presets/readers/` | `/etc/spicealert/presets/readers/` | `description`, `programs` |
+
+A file in `/etc` overrides a shipped preset with the same name.
+
+```toml
+# /etc/spicealert/presets/watch/vault.toml
+description = "Vault tokens"
+severity = "critical"
+paths = ["/etc/vault.d/"]        # absolute; a trailing / means everything below
+home = [".vault-token"]          # relative to every home directory
+```
+
+Paths are deliberately simple, because both engines must be able to express them:
+
+- `paths`: an exact absolute path, or a directory ending in `/`.
+- `home` files match in every home, also for users added later (as the suffix `/.vault-token`).
+- `home` directories ending in `/` are expanded per existing home when you run `apply`. After adding a user, run `sudo spicealert apply`.
+- No globs, no `..`. Allowed characters: letters, digits, `._@+-` and spaces.
+- Programs are exact absolute paths of the executable (symlinks resolved, e.g. `/usr/lib/cargo/bin/sudo`), or a prefix ending in `/` (`/snap/firefox/`).
+
+## Trusting and narrowing
+
+`files.exclude` lists trusted readers: their reads are never reported.
+
+```toml
+[files]
+exclude = [
+  "openssh",                                                   # a readers preset
+  "/usr/bin/restic",                                           # a program, everywhere
+  { program = "/usr/bin/rsync", watch = ["ssh-keys"] },        # only for one preset
+  { program = "/usr/bin/rsync", home = [".ssh/id_ed25519"] },  # only for one file of a preset
+]
+```
+
+A narrowed file must be spelled exactly like it is in the watch preset.
+
+## Blocking
+
+```toml
+[files]
+block = [
+  { name = "browsers", watch = ["browser-secrets"], except = ["firefox", "chromium"] },
+  { name = "curl-keys", program = "/usr/bin/curl", watch = ["ssh-keys", "cloud-credentials"] },
+]
+```
+
+- With `program`, only that program is blocked. Without it, every program is blocked except those in `except` and the trusted readers in `files.exclude`.
+- Every block is reported as `critical`.
+- **Falco cannot block.** With Falco, block entries only raise critical alerts, and `validate` says so.
+- `validate` refuses a block on the `shadow` files that would also block the `login` readers, because that locks everyone out.
+
+## Commands
+
+```sh
+spicealert files exclude /usr/bin/rsync --path '~/.ssh/id_ed25519'
+spicealert files unexclude /usr/bin/rsync          # removes all its entries
+spicealert files block curl-keys --program /usr/bin/curl --watch ssh-keys
+spicealert files unblock curl-keys
+```
+
+They write `/etc/spicealert/conf.d/50-local.toml` and run `apply`. A change that would make the config invalid is rolled back.
+
+## Events for analyzers
+
+See [plugins.md](plugins.md#analyzers). File events have `"kind": "file"`.
+
+## Not covered
+
+- Reads through file descriptors opened before the engine started.
+- Programs inside containers are reported with their path inside the container.
+- Writes and deletions: only reads are watched.

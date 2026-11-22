@@ -1,9 +1,13 @@
 # spicealert
 
-Know when something on your Ubuntu machine talks to places it shouldn't.
+Know when something on your Ubuntu machine talks to places it shouldn't, or reads files it shouldn't.
 
-spicealert sets up [OpenSnitch](https://github.com/evilsocket/opensnitch), a per-program
-application firewall with a desktop UI. It also adds a small layer on top:
+spicealert has two monitors with one config, one set of plugins and one place for alerts:
+
+- **Network:** [OpenSnitch](https://github.com/evilsocket/opensnitch), a per-program application firewall with a desktop UI.
+- **Sensitive files:** [Falco](https://falco.org), which watches who reads SSH keys, password hashes, cloud credentials, GPG keys, browser profiles and keyrings. See [Sensitive files](#sensitive-files).
+
+On top of OpenSnitch it adds:
 
 - **Popups for new connections.** Every new program and destination pair asks once. If you don't answer, the connection is allowed.
 - **Exclusions.** Programs you trust, such as Firefox, never cause popups. Their traffic is still logged and visible.
@@ -25,6 +29,26 @@ Not covered:
 - **ICMP ping and unreachable messages.** OpenSnitch's default system rules allow these.
 - **Traffic between containers on the same bridge.** It never leaves the bridge.
 - **Windows programs on WSL.**
+
+## Sensitive files
+
+spicealert writes Falco rules for the files you watch and reports every read by a program you don't trust. Install Falco first (it is not in the Ubuntu archive), then check it:
+
+```sh
+sudo spicealert install falco   # Falco's signed apt repo, modern eBPF probe
+spicealert doctor
+```
+
+| Watched by default | Files |
+|---|---|
+| `ssh-keys` | `~/.ssh/id_*` of every user, SSH host keys |
+| `shadow` | `/etc/shadow`, `/etc/gshadow` |
+| `cloud-credentials` | `~/.aws/credentials`, gcloud, Azure, `~/.kube/config`, `~/.docker/config.json`, `.netrc`, `.git-credentials`, `gh`, npm, PyPI, Terraform |
+| `gpg` | `~/.gnupg/private-keys-v1.d/` |
+| `browser-secrets` | Firefox and Chromium/Chrome profiles (deb and snap) |
+| `keyrings` | GNOME Keyring, KWallet |
+
+Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`, `chromium`. Each alert names the program, the user and the file, once per program and file per day. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
 
 ## Quick start
 
@@ -57,6 +81,11 @@ spicealert status
 | check config files after editing        | `spicealert validate`                          |
 | refresh blocklists now                  | `sudo spicealert update`                       |
 | see past alerts                         | `journalctl -t spicealert`                     |
+| trust a program to read watched files   | `spicealert files exclude /usr/bin/rsync` or narrowed: `spicealert files exclude /usr/bin/rsync --path '~/.ssh/id_ed25519'` |
+| stop trusting it                        | `spicealert files unexclude /usr/bin/rsync`    |
+| block a program from files              | `spicealert files block curl-keys --program /usr/bin/curl --watch ssh-keys` (Tetragon only; Falco alerts) |
+| remove a block                          | `spicealert files unblock curl-keys`           |
+| see raw file-access events              | `journalctl -t falco`                          |
 | see which presets exist                 | `spicealert __complete presets`                |
 
 Shell completion works out of the box for bash, zsh and fish. For other setups use `eval "$(spicealert autocomplete zsh)"`.
@@ -78,7 +107,7 @@ A narrowed exclusion (a table) is silent only when **all** its conditions match:
 - `*.example.com` matches `example.com` and every subdomain of it.
 - Hosts are only known when OpenSnitch saw the DNS answer. A connection to a bare IP doesn't match a `hosts` condition.
 
-Settings are grouped into tables: `[net]` for network monitoring, shared settings at the top. `net.mode = "strict"` is the same as `mode = "strict"` under `[net]`.
+Settings are grouped into tables: `[net]` for network monitoring, `[files]` for sensitive files, shared settings at the top. `net.mode = "strict"` is the same as `mode = "strict"` under `[net]`.
 
 ```toml
 analyzers = ["blocklist-hits", "rare-port"]
@@ -96,6 +125,15 @@ exclude = [
 sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
 forward_interfaces = ["docker0", "br-*", "podman*", "cni-podman*", "virbr*", "lxdbr*"]
                                # bridges whose traffic is intercepted; [] = this host only
+
+[files]
+engine = "auto"                # auto | falco | none
+watch = ["ssh-keys", "shadow", "cloud-credentials", "gpg", "browser-secrets", "keyrings"]
+exclude = [
+  "openssh", "login", "gnupg", "gnome-keyring", "firefox", "chromium",
+  { program = "/usr/bin/rsync", home = [".ssh/id_ed25519"] },   # trusted for this file only
+]
+block = [{ name = "curl-keys", program = "/usr/bin/curl", watch = ["ssh-keys"] }]
 ```
 
 After editing a file, run `spicealert validate`, then `sudo spicealert apply`.

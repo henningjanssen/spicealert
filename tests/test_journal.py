@@ -19,6 +19,7 @@ LINE = (
 def test_parse_csv_full_line() -> None:
     e = journal.parse_csv(LINE)
     assert e == {
+        "kind": "net",
         "src_ip": "192.168.1.5",
         "src_port": 51234,
         "dst_ip": "93.184.215.14",
@@ -59,9 +60,14 @@ def test_parse_csv_rejects_garbage(bad: str) -> None:
 def test_read_new_uses_cursor_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
     entries = [
-        {"MESSAGE": LINE, "__REALTIME_TIMESTAMP": "1700000000000000"},
-        {"MESSAGE": [1, 2, 3]},
-        {"MESSAGE": "junk"},
+        {
+            "MESSAGE": LINE,
+            "SYSLOG_IDENTIFIER": "opensnitch",
+            "__REALTIME_TIMESTAMP": "1700000000000000",
+        },
+        {"MESSAGE": [1, 2, 3], "SYSLOG_IDENTIFIER": "opensnitch"},
+        {"MESSAGE": "junk", "SYSLOG_IDENTIFIER": "opensnitch"},
+        {"MESSAGE": LINE, "SYSLOG_IDENTIFIER": "other"},
     ]
 
     def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:

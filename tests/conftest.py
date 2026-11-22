@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from spicealert import env
 from spicealert.env import Paths
 
 REPO = Path(__file__).resolve().parent.parent
@@ -21,6 +22,8 @@ def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Paths:
         "SPICEALERT_STATE_DIR": tmp_path / "state",
         "OPENSNITCH_ETC": tmp_path / "opensnitchd",
         "SPICEALERT_RUN_USER": tmp_path / "run-user",
+        "FALCO_ETC": tmp_path / "falco",
+        "TETRAGON_ETC": tmp_path / "tetragon",
     }
     for key, d in dirs.items():
         d.mkdir(exist_ok=True)
@@ -38,3 +41,12 @@ def write(path: Path, text: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_engines(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never see the host's Falco/Tetragon; tests that need one patch env.which."""
+    real = env.which
+    monkeypatch.setattr(
+        env, "which", lambda cmd: None if cmd in ("falco", "tetragon") else real(cmd)
+    )

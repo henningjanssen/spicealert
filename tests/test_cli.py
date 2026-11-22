@@ -143,6 +143,7 @@ def test_update_writes_lists(paths: Paths, monkeypatch: pytest.MonkeyPatch, root
 def test_analyze_notifies(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(commands, "_require_root", lambda _: None)
     event = {
+        "kind": "net",
         "process": "/usr/bin/curl",
         "dst_host": "evil.example.com",
         "dst_ip": "1.2.3.4",
@@ -150,7 +151,7 @@ def test_analyze_notifies(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None
         "action": "deny",
         "rule": "spicealert-deny-blocklist-domains",
     }
-    monkeypatch.setattr(journal, "read_new", lambda _: iter([event] * 7))
+    monkeypatch.setattr(journal, "read_new", lambda *_: iter([event] * 7))
     sent: list[tuple[str, str]] = []
     logged: list[str] = []
     monkeypatch.setattr(notify, "journal", lambda _sev, msg: logged.append(msg))

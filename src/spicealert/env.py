@@ -21,6 +21,8 @@ class Paths:
     opensnitch_etc: Path  # /etc/opensnitchd
     osrelease: Path
     run_user: Path  # /run/user: per-user session buses
+    falco_etc: Path  # /etc/falco
+    tetragon_etc: Path  # /etc/tetragon
 
     @classmethod
     def from_env(cls) -> Paths:
@@ -32,6 +34,8 @@ class Paths:
             opensnitch_etc=Path(e("OPENSNITCH_ETC", "/etc/opensnitchd")),
             osrelease=Path(e("OSRELEASE_FILE", "/proc/sys/kernel/osrelease")),
             run_user=Path(e("SPICEALERT_RUN_USER", "/run/user")),
+            falco_etc=Path(e("FALCO_ETC", "/etc/falco")),
+            tetragon_etc=Path(e("TETRAGON_ETC", "/etc/tetragon")),
         )
 
     @property
@@ -98,9 +102,28 @@ def has_kprobes() -> bool | None:
     return None if not is_root() else False
 
 
+def has_btf() -> bool:
+    """Falco's modern eBPF probe and Tetragon need the kernel's BTF type info."""
+    return Path("/sys/kernel/btf/vmlinux").exists()
+
+
 def has_wslg() -> bool:
     return Path("/mnt/wslg").is_dir() or bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
 def which(cmd: str) -> str | None:
     return shutil.which(cmd)
+
+
+def write_if_changed(path: Path, text: str) -> bool:
+    """Atomic write (dotfile temp + rename; daemons ignore dotfiles); False if unchanged."""
+    try:
+        if path.read_text() == text:
+            return False
+    except FileNotFoundError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+    return True

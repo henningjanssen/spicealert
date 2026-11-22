@@ -117,6 +117,7 @@ def test_forward_interfaces_validation(paths: Paths) -> None:
 
 def test_analyzer_names_container(tmp_path: Path) -> None:
     event = {
+        "kind": "net",
         "process": "/usr/bin/curl",
         "container": "docker:web",
         "dst_host": "evil.example",

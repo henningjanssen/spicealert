@@ -1,0 +1,2 @@
+description = "Chromium (snap) and Google Chrome (deb)"
+programs = ["/snap/chromium/", "/opt/google/chrome/chrome"]

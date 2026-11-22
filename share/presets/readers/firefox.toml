@@ -1,0 +1,2 @@
+description = "Mozilla Firefox (deb and snap)"
+programs = ["/usr/lib/firefox/firefox", "/snap/firefox/"]

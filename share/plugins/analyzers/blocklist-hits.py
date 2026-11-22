@@ -10,6 +10,8 @@ import sys
 hits: dict[tuple[str, str], int] = {}
 for line in sys.stdin:
     e = json.loads(line)
+    if e.get("kind") != "net":
+        continue
     if e["action"] in ("deny", "reject") and e["rule"].startswith("spicealert-deny-blocklist"):
         who = f"{e['process']} in {e['container']}" if e.get("container") else e["process"]
         key = (who, e["dst_host"] or e["dst_ip"])

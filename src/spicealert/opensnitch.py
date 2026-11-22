@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from spicealert.env import write_if_changed
+
 # Connection events go to the local syslog (journald) as CSV. In opensnitch 1.6 the
 # local syslog logger only supports rfc5424 and csv, and always tags "opensnitch".
 SYSLOG_LOGGER = {"Name": "syslog", "Format": "csv", "Tag": "opensnitch", "Workers": 2}
@@ -16,19 +18,6 @@ SYSLOG_LOGGER = {"Name": "syslog", "Format": "csv", "Tag": "opensnitch", "Worker
 # UI popup actions are indexes: opensnitch/config.py ACTION_DENY_IDX=0, ACTION_ALLOW_IDX=1
 UI_ACTION = {"popup": 1, "passive": 1, "strict": 0}
 DAEMON_ACTION = {"popup": "allow", "passive": "allow", "strict": "deny"}
-
-
-def _write_if_changed(path: Path, text: str) -> bool:
-    try:
-        if path.read_text() == text:
-            return False
-    except FileNotFoundError:
-        pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
-    return True
 
 
 def patch_daemon_config(
@@ -46,7 +35,7 @@ def patch_daemon_config(
     server = cfg.setdefault("Server", {})
     loggers = [lg for lg in server.get("Loggers") or [] if lg.get("Name") != "syslog"]
     server["Loggers"] = [*loggers, SYSLOG_LOGGER]
-    return _write_if_changed(path, json.dumps(cfg, indent=4) + "\n")
+    return write_if_changed(path, json.dumps(cfg, indent=4) + "\n")
 
 
 FW_TAG = "spicealert:"  # Description prefix of the system firewall rules spicealert owns
@@ -136,7 +125,7 @@ def patch_system_fw(path: Path, interfaces: list[str]) -> bool:
     chain["Rules"] = forward_rules(interfaces) + own
     if interfaces:
         fw["Enabled"] = True
-    return _write_if_changed(path, json.dumps(fw, indent=2) + "\n")
+    return write_if_changed(path, json.dumps(fw, indent=2) + "\n")
 
 
 def ui_settings_path(home: Path) -> Path:
@@ -156,7 +145,7 @@ def patch_ui_settings(path: Path, *, mode: str, timeout: int) -> bool:
     ini["global"]["disable_popups"] = "true" if mode == "passive" else "false"
     out = io.StringIO()
     ini.write(out, space_around_delimiters=False)
-    return _write_if_changed(path, out.getvalue())
+    return write_if_changed(path, out.getvalue())
 
 
 def restart_daemon() -> bool:

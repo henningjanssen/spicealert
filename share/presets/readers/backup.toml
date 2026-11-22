@@ -1,0 +1,8 @@
+description = "backup tools (not on by default: they read everything)"
+programs = [
+  "/usr/bin/rsync",
+  "/usr/bin/restic",
+  "/usr/bin/borg",
+  "/usr/bin/duplicity",
+  "/usr/bin/tar",
+]

@@ -15,6 +15,8 @@ seen: set[str] = set(json.loads(state.read_text())) if state.exists() else set()
 
 for line in sys.stdin:
     e = json.loads(line)
+    if e.get("kind") != "net":
+        continue
     who = f"{e['process']} in {e['container']}" if e.get("container") else e["process"]
     key = f"{who}:{e['dst_port']}"
     if e["action"] == "allow" and e["dst_port"] not in COMMON and key not in seen:

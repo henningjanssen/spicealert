@@ -8,7 +8,7 @@ _spicealert() {
     mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete commands)" -- "$cur")
     return
   fi
-  if [[ $cmd == net ]]; then
+  if [[ $cmd == net || $cmd == files ]]; then
     if [[ $COMP_CWORD -eq 2 ]]; then
       mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete "$cmd")" -- "$cur")
       return
@@ -25,6 +25,22 @@ _spicealert() {
       ;;
     net-unexclude) mapfile -t COMPREPLY < <(compgen -W "--user $(spicealert __complete excluded)" -- "$cur") ;;
     net-mode) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete modes)" -- "$cur") ;;
+    files-exclude)
+      [[ $prev == --watch ]] && {
+        mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete watch)" -- "$cur")
+        return
+      }
+      mapfile -t COMPREPLY < <(compgen -W "--watch --path $(spicealert __complete readers)" -- "$cur")
+      ;;
+    files-block)
+      [[ $prev == --watch ]] && {
+        mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete watch)" -- "$cur")
+        return
+      }
+      mapfile -t COMPREPLY < <(compgen -W "--watch --path --program --except" -- "$cur")
+      ;;
+    files-unexclude) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete files-excluded)" -- "$cur") ;;
+    files-unblock) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete files-blocked)" -- "$cur") ;;
     autocomplete) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete shells)" -- "$cur") ;;
     validate) mapfile -t COMPREPLY < <(compgen -f -W "--user" -- "$cur") ;;
     apply) [[ $prev != --for-user ]] && mapfile -t COMPREPLY < <(compgen -W "--for-user" -- "$cur") ;;
