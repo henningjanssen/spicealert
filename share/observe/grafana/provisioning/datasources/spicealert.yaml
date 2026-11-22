@@ -1,0 +1,9 @@
+# spicealert observe: VictoriaLogs inside the spicealert network.
+apiVersion: 1
+datasources:
+  - name: VictoriaLogs
+    uid: victorialogs
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://spicealert-victorialogs:9428
+    isDefault: true

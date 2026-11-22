@@ -1,0 +1,29 @@
+# spicealert observe: Grafana with the VictoriaLogs datasource and spicealert's dashboard.
+[Unit]
+Description=spicealert: Grafana
+After=spicealert-victorialogs.service
+
+[Container]
+ContainerName=spicealert-grafana
+Image=docker.io/grafana/grafana:13.2.5@sha256:9f7aa1e1e3246aade5792d35a738049f7f32f89cd51d1956cf426a4e86268a84
+Network=spicealert.network
+PublishPort=127.0.0.1:3000:3000
+Volume=spicealert-grafana:/var/lib/grafana
+Volume=@SHARE@/observe/grafana/provisioning:/etc/grafana/provisioning:ro
+Volume=@SHARE@/observe/grafana/dashboards:/etc/grafana/dashboards:ro
+# Initial admin password: @ETC@/observe/grafana-admin-password (created by apply)
+Secret=spicealert-grafana-admin,type=env,target=GF_SECURITY_ADMIN_PASSWORD
+Environment=GF_PLUGINS_PREINSTALL_SYNC=victoriametrics-logs-datasource@0.33.1
+Environment=GF_ANALYTICS_REPORTING_ENABLED=false
+Environment=GF_ANALYTICS_CHECK_FOR_UPDATES=false
+Environment=GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false
+Environment=GF_NEWS_NEWS_FEED_ENABLED=false
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+# the first start pulls the image
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

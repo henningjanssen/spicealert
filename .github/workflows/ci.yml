@@ -61,7 +61,7 @@ jobs:
           echo 'net.sources = ["ci-test"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
           sudo spicealert apply && sudo spicealert update
           sleep 8 # the daemon re-reads list directories every 4s
-          ! sudo docker exec ci-web wget -q -T 5 -O /dev/null "http://$ip/"
+          if sudo docker exec ci-web wget -q -T 5 -O /dev/null "http://$ip/"; then exit 1; fi
           sudo journalctl SYSLOG_IDENTIFIER=opensnitch --no-pager | grep "^.*172\.1[7-9]\..*,$ip,.*,deny,spicealert-deny-blocklist-ips"
           sudo spicealert analyze
           sudo journalctl -t spicealert --no-pager | grep "in docker:ci-web"
@@ -75,8 +75,8 @@ jobs:
         run: |
           sudo apt-get purge -y spicealert
           test -f /etc/opensnitchd/rules/mine.json
-          ! ls /etc/opensnitchd/rules/spicealert-* 2>/dev/null
-          ! grep -q "spicealert:" /etc/opensnitchd/system-fw.json
+          if ls /etc/opensnitchd/rules/spicealert-* 2>/dev/null; then exit 1; fi
+          if grep -q "spicealert:" /etc/opensnitchd/system-fw.json; then exit 1; fi
 
   smoke-files:
     # Real engines on a real kernel (BTF, eBPF): a watched read must become a finding.
@@ -108,7 +108,7 @@ jobs:
           sudo cat /etc/shadow >/dev/null
           sudo passwd -S root >/dev/null # login preset: trusted
           if [ "${{ matrix.engine }}" = tetragon ]; then
-            ! sudo head -c1 /etc/shadow # blocked: permission denied
+            if sudo head -c1 /etc/shadow; then exit 1; fi # blocked: permission denied
           else
             sudo head -c1 /etc/shadow >/dev/null
           fi
@@ -117,8 +117,47 @@ jobs:
           sudo journalctl -t spicealert --no-pager
           sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/cat (uid 0) .* /etc/shadow \[spicealert-shadow\]'
           sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/head .*\[spicealert-block-ci\]'
-          ! sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/passwd'
+          if sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/passwd'; then exit 1; fi
       - name: purge removes engine files
         run: |
           sudo apt-get purge -y spicealert
-          ! ls /etc/falco/rules.d/spicealert.yaml /etc/tetragon/tetragon.tp.d/spicealert-*.yaml 2>/dev/null
+          if ls /etc/falco/rules.d/spicealert.yaml /etc/tetragon/tetragon.tp.d/spicealert-*.yaml 2>/dev/null | grep -q .; then exit 1; fi
+
+  smoke-observe:
+    # The optional log stack as Podman quadlets (podman is preinstalled on the runner).
+    runs-on: ubuntu-24.04
+    needs: check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: uv sync --locked
+      - run: uv run just package
+      - name: install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./dist/spicealert_*_all.deb systemd-journal-remote nftables
+          echo 'observe.components = ["victorialogs", "grafana", "alerting"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
+          sudo spicealert apply
+      - name: services come up
+        run: |
+          for unit in spicealert-victorialogs spicealert-grafana spicealert-vmalert spicealert-alertmanager; do
+            timeout 600 sh -c "until systemctl is-active --quiet $unit; do sleep 5; done" || { sudo journalctl -u $unit --no-pager | tail -50; exit 1; }
+          done
+          spicealert doctor || true
+      - name: journal reaches VictoriaLogs, only root can query it
+        run: |
+          logger -t spicealert -p user.crit "ci finding"
+          q='query=SYSLOG_IDENTIFIER:=spicealert "ci finding"'
+          timeout 120 sh -c "until sudo curl -fsS http://127.0.0.1:9428/select/logsql/query --data-urlencode '$q' | grep -q 'ci finding'; do sleep 5; done"
+          if curl -fsS -m 5 http://127.0.0.1:9428/health; then exit 1; fi
+      - name: grafana, vmalert and alertmanager are healthy
+        run: |
+          timeout 300 sh -c 'until curl -fsS http://127.0.0.1:3000/api/health; do sleep 5; done'
+          sudo podman exec spicealert-alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+          sudo podman exec spicealert-vmalert wget -qO- http://127.0.0.1:8880/api/v1/rules | grep -q SpicealertFinding
+      - name: removing components removes the stack
+        run: |
+          echo 'observe.components = []' | sudo tee /etc/spicealert/conf.d/90-ci.toml
+          sudo spicealert apply
+          if ls /etc/containers/systemd/spicealert* 2>/dev/null; then exit 1; fi
+          if sudo nft list table inet spicealert_observe 2>/dev/null; then exit 1; fi

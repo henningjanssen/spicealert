@@ -147,6 +147,19 @@ block = [{ name = "curl-keys", program = "/usr/bin/curl", watch = ["ssh-keys"] }
 
 After editing a file, run `spicealert validate`, then `sudo spicealert apply`.
 
+## History and dashboards
+
+Recent history is in the journal: `journalctl -t spicealert` (findings), `-t falco` or `-t tetragon-events` (file access), `-t opensnitch` (connections), and in the OpenSnitch UI.
+
+For a dashboard, turn on the optional log stack: VictoriaLogs, Grafana and Alertmanager as Podman containers on this machine, each one opt-in.
+
+```toml
+[observe]
+components = ["victorialogs", "grafana"]   # + "alerting" for vmalert and Alertmanager
+```
+
+Then `sudo apt install podman systemd-journal-remote nftables && sudo spicealert apply`, and open `http://127.0.0.1:3000`. See [docs/observe.md](docs/observe.md).
+
 ## Notifications
 
 Findings always go to the journal (`journalctl -t spicealert`), and the first five per run go to desktop notifications for `notify_users`.

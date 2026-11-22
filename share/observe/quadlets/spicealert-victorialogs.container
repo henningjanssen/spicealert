@@ -1,0 +1,21 @@
+# spicealert observe: VictoriaLogs, fed by systemd-journal-upload. Installed by `spicealert apply`.
+[Unit]
+Description=spicealert: VictoriaLogs (journal storage)
+
+[Container]
+ContainerName=spicealert-victorialogs
+Image=docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
+Network=spicealert.network
+# Loopback only; spicealert-observe-firewall.service keeps it from non-root users.
+PublishPort=127.0.0.1:9428:9428
+Volume=spicealert-victorialogs:/victoria-logs-data
+Exec=-storageDataPath=/victoria-logs-data -retentionPeriod=30d
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+# the first start pulls the image
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

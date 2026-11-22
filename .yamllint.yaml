@@ -1,0 +1,8 @@
+# yamllint for shipped YAML (observe stack) and CI workflows.
+extends: default
+rules:
+  line-length: disable  # shell one-liners and regexes in workflows
+  document-start: disable
+  truthy: {check-keys: false}  # GitHub's `on:`
+  comments: {min-spaces-from-content: 1}
+  braces: {max-spaces-inside: 1}

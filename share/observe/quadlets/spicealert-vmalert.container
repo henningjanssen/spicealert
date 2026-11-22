@@ -1,0 +1,21 @@
+# spicealert observe: vmalert evaluates LogsQL alert rules and sends to Alertmanager.
+[Unit]
+Description=spicealert: vmalert
+After=spicealert-victorialogs.service spicealert-alertmanager.service
+
+[Container]
+ContainerName=spicealert-vmalert
+Image=docker.io/victoriametrics/vmalert:v1.155.0@sha256:3256cba5ddaca5974eae6141105cec4ce37871f1c213f0a5c267ec0111bc68e1
+Network=spicealert.network
+Volume=@SHARE@/observe/vmalert:/etc/vmalert:ro
+Exec=-rule=/etc/vmalert/*.yml -rule.defaultRuleType=vlogs -datasource.url=http://spicealert-victorialogs:9428 -notifier.url=http://spicealert-alertmanager:9093
+NoNewPrivileges=true
+ReadOnly=true
+
+[Service]
+Restart=always
+# the first start pulls the image
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

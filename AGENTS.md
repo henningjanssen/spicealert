@@ -20,6 +20,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 | `src/spicealert/files.py` | pick the file engine, sync its files, event parsers |
 | `src/spicealert/falco.py` | Falco rules + config drop-in, alert parser |
 | `src/spicealert/install.py` | `install falco` (apt repo, pinned key fingerprint) and `install tetragon` (pinned release + sha256) |
+| `src/spicealert/observe.py` | optional log stack: quadlets, journal-upload drop-ins, Grafana secret |
 | `src/spicealert/tetragon.py` | Tetragon TracingPolicies (selector limits), export allowlist, event parser |
 | `src/spicealert/plugins.py` | run plugins, clean source output, write lists, parse findings |
 | `src/spicealert/notify.py` | journal + desktop notifications |
@@ -34,7 +35,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 
 ## Invariants (don't break these)
 
-1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, `spicealert.yaml` in Falco's `rules.d`/`config.d`, and `spicealert-*.yaml` plus `export-allowlist` in Tetragon's `tetragon.tp.d`/`tetragon.conf.d`. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
+1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, `spicealert.yaml` in Falco's `rules.d`/`config.d`, `spicealert-*.yaml` plus `export-allowlist` in Tetragon's `tetragon.tp.d`/`tetragon.conf.d`, `spicealert*` quadlets in `/etc/containers/systemd`, and `spicealert.conf` journal-upload drop-ins. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
 2. **The user layer is whitelisted** (`Key.user` in `config.SCHEMA`). Root reads user files with `trusted=False`, which skips symlinks and files the user doesn't own.
 3. **The runtime uses the standard library only.** The .deb depends on Ubuntu packages, never PyPI. Dev tools are pinned exactly in `pyproject.toml`/`uv.lock` and `mise.toml`/`mise.lock`.
 4. **`apply` refuses to write anything if validation fails.**
@@ -49,6 +50,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 - **Add an exclusion preset:** add `share/presets/exclude/<name>.toml` with `description` and `regex`. The regex must use syntax that is valid in both Go and Python and match the full `process.path`, anchored with `^…$`. Add the real paths to `tests/test_rules.py`.
 - **Add a source or analyzer:** read [docs/plugins.md](docs/plugins.md). Put it in `share/plugins/<kind>/`, make it executable, and add a test.
 - **Add a watch or readers preset:** add `share/presets/{watch,readers}/<name>.toml` (format in [docs/files.md](docs/files.md)); `tests/test_watch.py` checks every shipped preset. Program paths must be the resolved executable.
+- **Bump a container image:** change the tag and digest in `share/observe/quadlets/*.container` (Renovate does this). `tests/test_observe.py` insists on a digest.
 - **Bump Tetragon:** change `install.TETRAGON_VERSION` and paste the output of `uv run just tetragon-digests <version>` into `TETRAGON_SHA256`. The smoke job installs it for real.
 - **Change OpenSnitch interaction:** check the 1.6 sources first. The formats in `rules.py`, `journal.py` and `opensnitch.py` cite the upstream files they mirror.
 

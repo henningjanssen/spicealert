@@ -7,6 +7,10 @@ if [ "${1:-}" = purge ]; then
   # File-engine files spicealert generated; Falco reloads, Tetragon is restarted below.
   rm -f /etc/falco/rules.d/spicealert.yaml /etc/falco/config.d/spicealert.yaml
   rm -f /etc/tetragon/tetragon.tp.d/spicealert-*.yaml /etc/tetragon/tetragon.conf.d/export-allowlist
+  # Optional log stack: quadlets and journal-upload drop-ins (container volumes stay).
+  rm -f /etc/containers/systemd/spicealert.network /etc/containers/systemd/spicealert-*.container
+  rm -f /etc/systemd/journal-upload.conf.d/spicealert.conf
+  rm -f /etc/systemd/system/systemd-journal-upload.service.d/spicealert.conf
   # Drop our tagged system-firewall rules (container interception) and InterceptUnknown.
   if command -v python3 >/dev/null; then
     python3 -I - <<'PY' || true

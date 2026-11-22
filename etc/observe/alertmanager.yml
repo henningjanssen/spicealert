@@ -1,0 +1,24 @@
+# Alertmanager for spicealert's optional alerting (observe.components = ["alerting"]).
+# Findings arrive as alert "SpicealertFinding". Without a receiver they only show
+# up in Grafana and the journal. Keep this file mode 0640: it may hold secrets.
+# Docs: https://prometheus.io/docs/alerting/latest/configuration/
+route:
+  receiver: none
+  group_by: [alertname, PRIORITY]
+  repeat_interval: 12h
+receivers:
+  - name: none
+  # - name: mail
+  #   email_configs:
+  #     - to: admin@example.com
+  #       from: spicealert@example.com
+  #       smarthost: smtp.example.com:587
+  #       auth_username: spicealert@example.com
+  #       auth_password: change-me
+  # - name: ntfy
+  #   webhook_configs:
+  #     - url: https://ntfy.sh/my-secret-topic?template=alertmanager
+  # - name: telegram
+  #   telegram_configs:
+  #     - bot_token: "123:abc"
+  #       chat_id: 123456

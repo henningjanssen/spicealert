@@ -1,0 +1,13 @@
+[Unit]
+Description=spicealert: keep the optional log stack's APIs private to root
+Documentation=file:///usr/share/doc/spicealert/README.md
+Before=spicealert-victorialogs.service systemd-journal-upload.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/share/spicealert/observe/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet spicealert_observe
+
+[Install]
+WantedBy=multi-user.target

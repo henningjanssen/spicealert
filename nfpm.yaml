@@ -21,6 +21,9 @@ recommends:
   - gpg # verifies Falco's signing key in `spicealert install falco`
   - apprise # notifications to ntfy, email, Matrix, ... (/etc/spicealert/apprise.yml)
 suggests:
+  - podman # optional log stack (observe.components)
+  - systemd-journal-remote # systemd-journal-upload, feeds VictoriaLogs
+  - nftables
   - geoip-bin
   - geoip-database
 contents:
@@ -34,6 +37,10 @@ contents:
   - src: ./etc/spicealert.toml
     dst: /etc/spicealert/spicealert.toml
     type: config|noreplace
+  - src: ./etc/observe/alertmanager.yml
+    dst: /etc/spicealert/observe/alertmanager.yml
+    type: config|noreplace
+    file_info: {mode: 0640}
   - src: ./etc/conf.d/README
     dst: /etc/spicealert/conf.d/README
     type: config|noreplace

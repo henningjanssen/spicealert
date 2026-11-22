@@ -1,0 +1,23 @@
+# spicealert observe: Alertmanager; receivers are configured in @ETC@/observe/alertmanager.yml.
+[Unit]
+Description=spicealert: Alertmanager
+
+[Container]
+ContainerName=spicealert-alertmanager
+Image=docker.io/prom/alertmanager:v0.34.2@sha256:39d8bb3966c694a124428a3a88fbcffd40bd069129ecd47c059f8a3f17c55f3b
+Network=spicealert.network
+Volume=@ETC@/observe/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+Volume=spicealert-alertmanager:/alertmanager
+# Root without capabilities on a read-only root: reads the 0640 config with its secrets.
+User=0
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+
+[Service]
+Restart=always
+# the first start pulls the image
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

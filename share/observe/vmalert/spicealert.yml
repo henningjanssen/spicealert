@@ -1,0 +1,16 @@
+# spicealert observe: one alert per distinct finding (journald PRIORITY 2 = critical,
+# 4 = warning) logged by `spicealert analyze`.
+groups:
+  - name: spicealert
+    type: vlogs
+    interval: 1m
+    rules:
+      - alert: SpicealertFinding
+        expr: >-
+          SYSLOG_IDENTIFIER:=spicealert PRIORITY:in(2, 4) _time:5m
+          | stats by (PRIORITY, _msg) count() as findings
+        labels:
+          source: spicealert
+        annotations:
+          summary: '{{ index .Labels "_msg" }}'
+          description: 'logged {{ $value }} time(s) in the last 5 minutes'

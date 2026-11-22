@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from spicealert import watch
+from spicealert import observe, watch
 from spicealert.env import Paths, user_config_dir
 
 MODES = ("popup", "passive", "strict")
@@ -50,6 +50,7 @@ SCHEMA: dict[str, Key] = {
     "files.watch": Key(list, user=False),
     "files.exclude": Key(list, user=False),
     "files.block": Key(list, user=False),
+    "observe.components": Key(list, user=False),
 }
 SECTIONS = sorted({k.split(".")[0] for k in SCHEMA if "." in k})
 LIST_KEYS = tuple(k for k, v in SCHEMA.items() if v.type is list)
@@ -139,6 +140,7 @@ class Config:
     files_watch: list[str] = field(default_factory=list)
     files_exclude: list[Exclude] = field(default_factory=list)
     files_block: list[dict[str, Any]] = field(default_factory=list)
+    observe_components: list[str] = field(default_factory=list)
     origin: dict[str, list[Path]] = field(default_factory=dict)
 
 
@@ -384,6 +386,10 @@ def check_refs(cfg: Config, paths: Paths) -> list[Problem]:
             for name in getattr(cfg, key)
             if name not in avail
         ]
+    problems += [
+        Problem(where("observe_components"), 1, msg)
+        for msg in observe.problems(cfg.observe_components)
+    ]
     return problems + _check_file_refs(cfg, paths, where)
 
 

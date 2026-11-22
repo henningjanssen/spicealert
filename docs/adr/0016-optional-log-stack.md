@@ -1,0 +1,31 @@
+# 0016: Optional log stack as Podman quadlets, opt-in per component
+
+- Status: accepted
+- Date: 2026-11-22
+
+## Context
+
+The journal and OpenSnitch's UI show recent history, but there is no single view across network and file events, and no history UI for Falco or Tetragon. Grafana, VictoriaLogs and Alertmanager were requested as optional parts, chosen by the user.
+
+## Decision
+
+- `observe.components` lists any of `victorialogs`, `grafana` and `alerting` (vmalert + Alertmanager). Grafana and alerting need VictoriaLogs. The default is none.
+- Each component is a set of **Podman quadlet** files shipped in the .deb and copied by `apply` into `/etc/containers/systemd`, so systemd runs them like any other service. Images are pinned by tag and digest; Renovate updates both.
+- The journal reaches VictoriaLogs through **`systemd-journal-upload`** (its `/insert/journald` endpoint), so there is no log shipper of ours or a third party's. Everything already goes through journald (ADR 0015).
+- **Security:** VictoriaLogs, vmalert and Alertmanager have no authentication, and VictoriaLogs holds the whole journal. An nftables table (`spicealert-observe-firewall.service`) rejects connections to their ports from non-root processes on the host, and `systemd-journal-upload` runs as root through a drop-in so it still gets through. Containers talk to each other inside their own network namespaces, which the host's output hook doesn't see. Grafana keeps its own login, with a generated initial password handed over as a podman secret.
+- Not shipped: VictoriaMetrics (no metrics needed), Falcosidekick UI (Falco-only, needs Redis), and any Tetragon UI (none exists for plain hosts).
+
+## Consequences
+
+- Nothing runs unless asked. With all components, expect about 300–500 MB of RAM.
+- The dashboard is the same for both file engines and shows network events too.
+- The whole journal is copied, not only spicealert's events. That's what makes it a general log view, and why access is restricted.
+- Root processes on the host can read VictoriaLogs. Access for non-root users would need an authenticating proxy; that's not built.
+- `systemd-journal-upload` loses its DynamicUser sandbox. It already has read access to the journal.
+
+## Alternatives considered
+
+- **docker compose / podman compose:** another tool and file format; quadlets are plain systemd units.
+- **Loki instead of VictoriaLogs:** heavier, and needs a log shipper (Promtail/Alloy) instead of journal-upload.
+- **Basic auth on VictoriaLogs:** `systemd-journal-upload` would need the password in a config file readable by its dynamic user, which means everyone.
+- **Grafana alerting instead of vmalert + Alertmanager:** fewer containers, but alerting was asked for as a separate choice, and Alertmanager's receivers are its strength.

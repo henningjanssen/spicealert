@@ -19,6 +19,7 @@ from spicealert import (
     install,
     journal,
     notify,
+    observe,
     opensnitch,
     plugins,
     rules,
@@ -134,6 +135,7 @@ def cmd_apply(paths: Paths, for_user: int | None) -> int:
         if changed and env.has_systemd():
             opensnitch.restart_daemon()
         _, done = files.apply(cfg, paths)
+        done += observe.apply(cfg.observe_components, paths)
         for msg in done:
             print(msg, file=sys.stderr if msg.startswith("warning") else sys.stdout)
     for name in written:
@@ -364,6 +366,7 @@ def cmd_status(paths: Paths) -> int:
     print(f"files:       engine {files.resolve(cfg)}, watching {', '.join(cfg.files_watch) or '-'}")
     print(f"trusted:     {', '.join(map(describe_files_entry, cfg.files_exclude)) or '-'}")
     print(f"blocked:     {', '.join(map(describe_files_entry, cfg.files_block)) or '-'}")
+    print(f"observe:     {', '.join(cfg.observe_components) or '-'}")
     if config.errors(problems):
         print("config:      INVALID (run: spicealert validate)")
     return 0
@@ -427,6 +430,7 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
             )
         )
     checks += files_checks(cfg_now)
+    checks += observe_checks(cfg_now)
     apprise_cfg = notify.apprise_config(paths)
     if apprise_cfg.exists():
         checks.append(
@@ -479,6 +483,28 @@ def files_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
                 "this kernel can only alert on files.block entries",
             )
         )
+    return checks
+
+
+def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
+    comps = cfg.observe_components
+    if not comps:
+        return []
+    checks: list[tuple[bool | None, str, str]] = [
+        (bool(env.which("podman")), "podman is installed", "sudo apt install podman"),
+        (bool(env.which("nft")), "nft is installed", "sudo apt install nftables"),
+    ]
+    if "victorialogs" in comps:
+        checks.append(
+            (
+                observe.journal_upload_installed(),
+                "systemd-journal-upload is installed",
+                "sudo apt install systemd-journal-remote",
+            )
+        )
+    if env.has_systemd():
+        for unit, ok in observe.active(comps).items():
+            checks.append((ok, f"{unit} is active", f"journalctl -u {unit}"))
     return checks
 
 

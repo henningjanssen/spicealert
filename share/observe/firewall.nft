@@ -1,0 +1,14 @@
+#!/usr/sbin/nft -f
+# spicealert observe: the log stack's HTTP APIs have no authentication, and
+# VictoriaLogs holds the whole journal. Only root (systemd-journal-upload runs as
+# root through spicealert's drop-in) may connect from this host. Containers on the
+# spicealert network talk to each other in their own namespaces, which this table
+# doesn't touch. Grafana (3000) has its own login.
+table inet spicealert_observe
+flush table inet spicealert_observe
+table inet spicealert_observe {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    tcp dport { 9428, 8880, 9093 } meta skuid != 0 reject with tcp reset
+  }
+}

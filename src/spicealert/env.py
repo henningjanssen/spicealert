@@ -25,6 +25,8 @@ class Paths:
     tetragon_etc: Path  # /etc/tetragon
     apt_sources: Path  # /etc/apt/sources.list.d, for `install falco`
     keyrings: Path  # /usr/share/keyrings
+    quadlet_dir: Path  # /etc/containers/systemd, for the optional log stack
+    systemd_etc: Path  # /etc/systemd: journal-upload drop-ins
 
     @classmethod
     def from_env(cls) -> Paths:
@@ -40,6 +42,8 @@ class Paths:
             tetragon_etc=Path(e("TETRAGON_ETC", "/etc/tetragon")),
             apt_sources=Path(e("SPICEALERT_APT_SOURCES", "/etc/apt/sources.list.d")),
             keyrings=Path(e("SPICEALERT_KEYRINGS", "/usr/share/keyrings")),
+            quadlet_dir=Path(e("SPICEALERT_QUADLET_DIR", "/etc/containers/systemd")),
+            systemd_etc=Path(e("SPICEALERT_SYSTEMD_ETC", "/etc/systemd")),
         )
 
     @property
