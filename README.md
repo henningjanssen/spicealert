@@ -15,7 +15,7 @@ On top of OpenSnitch it adds:
 - **Analyzers.** Small plugins look at recent connections and alert on anything odd, for example uncommon ports or new countries.
 - **A UI to inspect traffic.** OpenSnitch's window shows connections by host, program, IP, port and user.
 
-Works on Ubuntu 24.04+ desktops and on WSL2 (Windows 11, via WSLg).
+Works on Ubuntu 26.04+ desktops and on WSL2 (Windows 11, via WSLg).
 
 ## What is monitored
 

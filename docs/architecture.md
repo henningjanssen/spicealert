@@ -135,7 +135,7 @@ sequenceDiagram
 
 ## Upstream formats we depend on
 
-Pinned to OpenSnitch 1.6, the version in Ubuntu 24.04 and 26.04. Re-check these on upgrade:
+Pinned to OpenSnitch 1.6, the version in Ubuntu 26.04 (24.04 only has 1.5.8). Re-check these on upgrade:
 
 | What | Upstream source | Our code |
 |------|-----------------|----------|
