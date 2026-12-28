@@ -119,10 +119,18 @@ def patch_system_fw(path: Path, interfaces: list[str]) -> bool:
             "Rules": [],
         }
         fw.setdefault("SystemRules", []).append({"Chains": [chain]})
-    own = [
-        r for r in chain.get("Rules") or [] if not str(r.get("Description", "")).startswith(FW_TAG)
-    ]
-    chain["Rules"] = forward_rules(interfaces) + own
+    current = chain.get("Rules") or []
+    others = [r for r in current if not str(r.get("Description", "")).startswith(FW_TAG)]
+    wanted = forward_rules(interfaces)
+    # The OpenSnitch UI saves this file reformatted and with extra keys (UUID, Table, Chain).
+    # That is not a change: writing it back would restart the daemon for nothing.
+    if (
+        len(current) == len(wanted) + len(others)
+        and all({**r, **w} == r for r, w in zip(current, wanted, strict=False))
+        and (fw.get("Enabled") or not interfaces)
+    ):
+        return False
+    chain["Rules"] = wanted + others
     if interfaces:
         fw["Enabled"] = True
     return write_if_changed(path, json.dumps(fw, indent=2) + "\n")

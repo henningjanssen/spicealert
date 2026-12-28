@@ -91,6 +91,24 @@ def test_patch_system_fw_keeps_foreign_rules(tmp_path: Path) -> None:
     assert forward_chain()["Rules"] == rules[6:]
 
 
+def test_patch_system_fw_ignores_the_uis_reformatting(tmp_path: Path) -> None:
+    # The UI saves the file through protobuf: other formatting, every default key present.
+    shipped = REPO / "tests" / "fixtures" / "system-fw.json"
+    f = write(tmp_path / "system-fw.json", shipped.read_text())
+    assert opensnitch.patch_system_fw(f, ["docker0", "br-*"])
+    fw = json.loads(f.read_text())
+    chains = [c for g in fw["SystemRules"] for c in g.get("Chains") or []]
+    fwd = next(c for c in chains if c["Table"] == "mangle" and c["Hook"] == "forward")
+    fwd["Rules"] = [{"Table": "", "Chain": "", "UUID": "", **r} for r in fwd["Rules"]]
+    saved = json.dumps(fw)
+    f.write_text(saved)
+    assert not opensnitch.patch_system_fw(f, ["docker0", "br-*"])
+    assert f.read_text() == saved
+    fwd["Rules"][0]["Target"] = "drop"  # a real change to our rule is still repaired
+    f.write_text(json.dumps(fw))
+    assert opensnitch.patch_system_fw(f, ["docker0", "br-*"])
+
+
 def test_patch_system_fw_without_file(tmp_path: Path) -> None:
     assert not opensnitch.patch_system_fw(tmp_path / "missing.json", ["docker0"])
 
