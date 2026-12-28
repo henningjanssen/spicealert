@@ -23,6 +23,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 | `src/spicealert/observe.py` | optional log stack: quadlets, journal-upload drop-ins, Grafana secret |
 | `src/spicealert/tetragon.py` | Tetragon TracingPolicies (selector limits), export allowlist, event parser |
 | `src/spicealert/plugins.py` | run plugins, clean source output, write lists, parse findings |
+| `src/spicealert/program.py` | name the script behind an interpreter, for alerts |
 | `src/spicealert/notify.py` | journal + desktop notifications |
 | `src/spicealert/containers.py` | container IP → name (docker/podman inspect) for analyzer events |
 | `src/spicealert/env.py` | paths (all overridable by env vars) and host probes |

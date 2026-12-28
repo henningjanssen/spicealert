@@ -127,6 +127,7 @@ sequenceDiagram
   T->>N: every minute
   N->>J: journalctl SYSLOG_IDENTIFIER=opensnitch --cursor-file
   J-->>N: CSV lines since last run
+  N->>N: drop routine file reads (files.is_routine), add program (script name)
   N->>P: JSON lines on stdin
   P-->>N: severity<TAB>message
   N->>J: logger -t spicealert

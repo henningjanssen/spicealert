@@ -175,6 +175,7 @@ def parse(message: str) -> dict[str, Any] | None:
         "pid": num("pid"),
         "process": str(proc.get("binary", "")),
         "args": str(proc.get("arguments", "")),
+        "cwd": str(proc.get("cwd", "")),
         "path": str((first.get("file_arg") or {}).get("path", "")),
         "access": "denied" if denied else "open",  # security_file_open: read or write
         "rule": str(kp.get("policy_name", "")),

@@ -80,6 +80,8 @@ exclude = [
 
 A narrowed file must be spelled exactly like it is in the watch preset.
 
+You can't trust a single script: `program` is the executable, so trusting `/usr/bin/python3.14` trusts every Python script. Narrow such an entry to the file it needs.
+
 ## Blocking
 
 ```toml
@@ -110,6 +112,13 @@ They write `/etc/spicealert/conf.d/50-local.toml` and run `apply`. A change that
 ## Events for analyzers
 
 See [plugins.md](plugins.md#analyzers). File events have `"kind": "file"`.
+
+## Never reported
+
+`analyze` drops two reads that are normal on every Ubuntu machine and that the engines can't exclude ([ADR 0020](adr/0020-drop-routine-file-events.md)). The raw events stay in `journalctl -t falco` or `-t tetragon-events`, and hits of your own `files.block` entries are always reported.
+
+- `/etc/shadow`, read by debconf's Perl scripts (`dpkg-preconfigure`, `dpkg-reconfigure`, `/usr/share/debconf/frontend`) while packages are installed. Any other Perl script is still reported.
+- `/etc/pam.d/`, read by `pkexec`. Only Falco's own rules report this.
 
 ## Not covered
 

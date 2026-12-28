@@ -30,7 +30,7 @@ for line in sys.stdin:
     e = json.loads(line)
     if e.get("kind") != "net":
         continue
-    who = f"{e['process']} in {e['container']}" if e.get("container") else e["process"]
+    who = f"{e['program']} in {e['container']}" if e.get("container") else e["program"]
     cc = country(e["dst_ip"]) if e["action"] == "allow" else None
     if cc and cc not in seen.setdefault(who, []):
         first = not seen[who]

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from spicealert import config, env, falco, journal, tetragon, watch
+from typing import Any
+
+from spicealert import config, env, falco, journal, program, tetragon, watch
 from spicealert.config import Config
 from spicealert.env import Paths
 
@@ -11,6 +13,13 @@ FIX = {
     "falco": "sudo systemctl enable --now falco-modern-bpf.service",
     "tetragon": "sudo systemctl enable --now tetragon.service",
 }
+
+# Perl scripts that look up the current user (Debconf/Config.pm), which reads /etc/shadow.
+DEBCONF_SCRIPTS = (
+    ["/usr/sbin/dpkg-preconfigure"],
+    ["/usr/sbin/dpkg-reconfigure"],
+    ["/usr/share/debconf/frontend"],
+)
 
 
 def installed(engine: str) -> bool:
@@ -62,6 +71,20 @@ def apply(cfg: Config, paths: Paths) -> tuple[str, list[str]]:
 def _restart_tetragon() -> None:
     if env.has_systemd() and installed("tetragon"):
         tetragon.restart()
+
+
+def is_routine(event: dict[str, Any]) -> bool:
+    """File access that is normal on every Ubuntu machine but that neither engine can
+    exclude for us (docs/files.md, ADR 0020). Never hides a files.block hit."""
+    if event["kind"] != "file" or event["rule"].startswith("spicealert-block-"):
+        return False
+    if event["process"] == "/usr/bin/pkexec":  # Falco's own rule; PAM reads its config
+        return event["path"].startswith("/etc/pam.d/") and not event["rule"].startswith(
+            "spicealert-"
+        )
+    if event["process"] == "/usr/bin/perl" and event["path"] == "/etc/shadow":
+        return program.arguments(event)[:1] in DEBCONF_SCRIPTS
+    return False
 
 
 def parsers() -> dict[str, journal.Parser]:

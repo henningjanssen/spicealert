@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from spicealert import program
 from spicealert.env import is_root
 
 TIMEOUT = 60
@@ -160,4 +161,6 @@ def parse_findings(plugin: str, stdout: str) -> list[Finding]:
 
 
 def events_jsonl(events: Iterable[dict[str, Any]]) -> str:
-    return "".join(json.dumps(e, sort_keys=True) + "\n" for e in events)
+    return "".join(
+        json.dumps({**e, "program": program.label(e)}, sort_keys=True) + "\n" for e in events
+    )

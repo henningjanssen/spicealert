@@ -47,7 +47,10 @@ SEVERITY = {
     "error": "warning",
     "warning": "warning",
 }
-OUTPUT = "file=%fd.name exe=%proc.exepath uid=%user.uid pid=%proc.pid cmdline=%proc.cmdline"
+OUTPUT = (
+    "file=%fd.name exe=%proc.exepath uid=%user.uid pid=%proc.pid "
+    "cwd=%proc.cwd cmdline=%proc.cmdline"
+)
 
 
 def _q(value: str) -> str:
@@ -142,6 +145,7 @@ def parse(message: str) -> dict[str, Any] | None:
         "pid": num("proc.pid"),
         "process": str(fields.get("proc.exepath") or fields.get("proc.name") or ""),
         "args": str(fields.get("proc.cmdline") or ""),
+        "cwd": str(fields.get("proc.cwd") or ""),
         "path": str(fields.get("fd.name") or ""),
         "access": "read",
         "rule": rule,

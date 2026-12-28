@@ -19,12 +19,12 @@ for line in sys.stdin:
     e = json.loads(line)
     if e.get("kind") != "file":
         continue
-    key = "\0".join((e["process"], e["path"], e["access"], e["rule"]))
+    key = "\0".join((e["program"], e["path"], e["access"], e["rule"]))
     if key in keys:
         continue
     keys.add(key)
     verb = {"denied": "was denied access to", "open": "opened"}.get(e["access"], "read")
     what = e["path"] or e.get("output") or "a watched file"
-    print(f"{e['severity']}\t{e['process'] or '?'} (uid {e['uid']}) {verb} {what} [{e['rule']}]")
+    print(f"{e['severity']}\t{e['program']} (uid {e['uid']}) {verb} {what} [{e['rule']}]")
 
 state.write_text(json.dumps({"day": today, "keys": sorted(keys)}))

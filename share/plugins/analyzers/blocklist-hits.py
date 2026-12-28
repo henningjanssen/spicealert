@@ -13,7 +13,7 @@ for line in sys.stdin:
     if e.get("kind") != "net":
         continue
     if e["action"] in ("deny", "reject") and e["rule"].startswith("spicealert-deny-blocklist"):
-        who = f"{e['process']} in {e['container']}" if e.get("container") else e["process"]
+        who = f"{e['program']} in {e['container']}" if e.get("container") else e["program"]
         key = (who, e["dst_host"] or e["dst_ip"])
         hits[key] = hits.get(key, 0) + 1
 

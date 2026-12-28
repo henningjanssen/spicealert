@@ -3,7 +3,7 @@
 
 Once per program, file, destination and day. Matches by pid, so a secret handed to
 another process (`cat key | curl ...`) is not linked. Keeps recent events in
-$SPICEALERT_STATE_DIR/state.json, because the two halves may arrive in different runs.
+$SPICEALERT_STATE_DIR/recent.json, because the two halves may arrive in different runs.
 """
 
 import ipaddress
@@ -16,7 +16,7 @@ from pathlib import Path
 WINDOW = 300  # seconds from the read to the connection
 SLACK = 5  # the file engine may log a read this much later than it happened
 
-path = Path(os.environ["SPICEALERT_STATE_DIR"]) / "state.json"
+path = Path(os.environ["SPICEALERT_STATE_DIR"]) / "recent.json"
 now = time.time()
 today = time.strftime("%Y-%m-%d")
 state = json.loads(path.read_text()) if path.exists() else {}
@@ -29,25 +29,25 @@ for line in sys.stdin:
     if e["pid"] <= 0:
         continue
     if e["kind"] == "file" and e["rule"].startswith("spicealert-") and e["access"] != "denied":
-        reads.append({k: e[k] for k in ("time", "pid", "uid", "process", "path")})
+        reads.append({k: e[k] for k in ("time", "pid", "uid", "process", "program", "path")})
     elif e["kind"] == "net" and e["action"] == "allow":
         ip = ipaddress.ip_address(e["dst_ip"])
         if not (ip.is_loopback or ip.is_multicast):
             dest = e["dst_host"] or e["dst_ip"]
-            conns.append({**{k: e[k] for k in ("time", "pid", "process")}, "dest": dest})
+            conns.append({**{k: e[k] for k in ("time", "pid", "process", "program")}, "dest": dest})
 
 by_pid: dict[int, list[dict[str, str]]] = {}
 for r in reads:
     by_pid.setdefault(r["pid"], []).append(r)
 for c in conns:
     for r in by_pid.get(c["pid"], []):
-        key = "\0".join((r["process"], r["path"], c["process"], c["dest"]))
+        key = "\0".join((r["program"], r["path"], c["program"], c["dest"]))
         if key in reported or not -SLACK <= c["time"] - r["time"] <= WINDOW:
             continue
         reported.add(key)
         # The same pid with another program: the reader replaced itself (exec).
-        via = f" as {c['process']}" if c["process"] != r["process"] else ""
-        who = f"{r['process']} (uid {r['uid']}, pid {r['pid']})"
+        via = f" as {c['program']}" if c["process"] != r["process"] else ""
+        who = f"{r['program']} (uid {r['uid']}, pid {r['pid']})"
         print(f"critical\t{who} read {r['path']} and then connected to {c['dest']}{via}")
 
 state = {

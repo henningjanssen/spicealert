@@ -56,7 +56,7 @@ spicealert doctor
 | `browser-secrets` | Firefox and Chromium/Chrome profiles (deb and snap) |
 | `keyrings` | GNOME Keyring, KWallet |
 
-Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, and `firefox`/`chromium` for their own profiles. Each alert names the program, the user and the file, once per program and file per day. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
+Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`/`chromium` for their own profiles, and `docker` and `gh` for their own login file. Each alert names the program (and the script, for Python, Node and the like), the user and the file, once per program and file per day. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
 
 ## Quick start
 
@@ -159,6 +159,21 @@ components = ["victorialogs", "grafana"]   # + "alerting" for vmalert and Alertm
 ```
 
 Then `sudo apt install podman systemd-journal-remote nftables && sudo spicealert apply`, and open `http://127.0.0.1:3000`. See [docs/observe.md](docs/observe.md).
+
+## Silent mode and extra checks
+
+`spicealert net mode passive` stops all popups: every connection is allowed and logged. Blocklisted destinations are still denied, and you still get spicealert's own notifications. An unknown destination that is on no blocklist then only shows up in the log, so consider turning on two more analyzers in `/etc/spicealert/conf.d/` (they add to the default ones):
+
+```toml
+analyzers = ["secret-then-connect", "rare-port"]
+```
+
+- `secret-then-connect` reports a program that reads a watched file and connects to another machine within five minutes.
+- `rare-port` reports the first time a program uses an uncommon port.
+
+Tools that use their own credentials, such as `npm` or `aws`, match `secret-then-connect` too. Trust them for that file: `spicealert files exclude <program> --path '~/.npmrc'`.
+
+For Python, Node, Perl, Ruby, PHP and shells, alerts also name the script: `/usr/bin/python3.14 /home/me/tool.py`. The name comes from the command line, so a malicious program can fake it. See [docs/plugins.md](docs/plugins.md) for all analyzers.
 
 ## Notifications
 

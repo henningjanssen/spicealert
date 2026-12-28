@@ -26,7 +26,10 @@ def test_rules_from_defaults(paths: Paths) -> None:
     cfg, problems = config.load(paths)
     assert not config.errors(problems)
     rules = {r.name: r for r in _rules(paths, cfg)}
-    assert set(rules) == set(cfg.files_watch)
+    # docker and gh are trusted for one file each, which splits their preset
+    assert set(rules) == {*cfg.files_watch, "cloud-credentials-2", "cloud-credentials-3"}
+    trusted = [r for r in rules.values() if "/usr/bin/docker" in r.skip.exact]
+    assert [r.files.suffixes for r in trusted] == [("/.docker/config.json",)]
     ssh = rules["ssh-keys"]
     assert ssh.files.covers("/home/x/.ssh/id_ed25519") and ssh.files.covers("/root/.ssh/id_rsa")
     assert not ssh.files.covers("/home/x/.ssh/id_ed25519.pub")

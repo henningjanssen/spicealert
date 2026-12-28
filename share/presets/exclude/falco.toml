@@ -1,0 +1,2 @@
+description = "Falco and its rule updater"
+regex = '^/usr/bin/(falco|falcoctl)$'

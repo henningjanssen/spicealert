@@ -112,6 +112,14 @@ def test_blocklist_hits_analyzer(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("ip", "port"), [("127.0.0.1", 22922), ("::1", 9000), ("ff02::fb", 5353), ("192.168.1.1", 67)]
+)
+def test_rare_port_ignores_local_traffic(tmp_path: Path, ip: str, port: int) -> None:
+    ev = {**EVENT, "action": "allow", "dst_ip": ip, "dst_port": port}
+    assert _analyzer("rare-port.py", [ev], tmp_path) == ""
+
+
 def test_rare_port_analyzer_reports_once(tmp_path: Path) -> None:
     ev = {**EVENT, "action": "allow", "dst_port": 6667}
     assert "uncommon port" in _analyzer("rare-port.py", [ev, ev], tmp_path)

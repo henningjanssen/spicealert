@@ -42,14 +42,16 @@ On stdin you get the events logged since the last run, one JSON object per line.
 Network connections (`"kind": "net"`):
 
 ```json
-{"kind": "net", "time": 1700000000, "uid": 1000, "pid": 4242, "process": "/usr/bin/curl", "container": "",
+{"kind": "net", "time": 1700000000, "uid": 1000, "pid": 4242,
+ "process": "/usr/bin/curl", "program": "/usr/bin/curl", "container": "",
  "args": "curl -s https://example.org", "cwd": "/home/me",
  "src_ip": "192.168.1.5", "src_port": 51234, "dst_ip": "93.184.215.14",
  "dst_host": "example.org", "dst_port": 443, "protocol": "tcp",
  "action": "allow", "rule": "spicealert-allow-curl"}
 ```
 
-- `action` is `allow`, `deny` or `reject`. `rule` is the matching rule's name, or empty.
+- `program` is `process` plus the script when that is an interpreter (Python, Node, Perl, Ruby, PHP, shells): `/usr/bin/python3.14 /home/me/tool.py`, `… -m http.server`, or `… (inline code)`, and `unknown program` when `process` is empty. Use it in messages; it comes from the command line, which a process can fake.
+- `action` is `allow`, `deny` or `reject`. `rule` is the matching rule's name, or empty when the default action applied.
 - `dst_host` is empty when OpenSnitch saw no DNS answer for the IP.
 - `container` is `docker:<name>` or `podman:<name>` when the connection came from a running container (matched by `src_ip`), and empty otherwise. For forwarded traffic OpenSnitch may not know the process, so `process` can be empty or a placeholder; use `container` and `src_ip` instead.
 
@@ -57,7 +59,8 @@ File access (`"kind": "file"`, see [files.md](files.md)):
 
 ```json
 {"kind": "file", "time": 1700000000, "engine": "falco", "uid": 1000, "pid": 4242,
- "process": "/usr/bin/cat", "args": "cat /home/me/.ssh/id_ed25519",
+ "process": "/usr/bin/cat", "program": "/usr/bin/cat",
+ "args": "cat /home/me/.ssh/id_ed25519", "cwd": "/home/me",
  "path": "/home/me/.ssh/id_ed25519", "access": "read", "rule": "spicealert-ssh-keys",
  "severity": "warning", "output": "..."}
 ```
@@ -77,7 +80,7 @@ Shipped analyzers:
 | `blocklist-hits` (on by default) | connections denied by a blocklist |
 | `file-access` (on by default) | watched files read by untrusted programs, once per program, file and day |
 | `secret-then-connect` | a process that read a watched file and then opened a connection, once per program, file, destination and day |
-| `rare-port` | allowed connections to uncommon ports, once per program and port |
+| `rare-port` | allowed connections to uncommon ports, once per program and port; not loopback or multicast |
 | `new-country` | a program contacting a country it hasn't contacted before (needs `geoip-bin`) |
 
 Minimal example:

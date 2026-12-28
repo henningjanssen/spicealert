@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+from functools import partial
 from importlib import resources
 from pathlib import Path
 
@@ -316,8 +317,10 @@ def cmd_update(paths: Paths) -> int:
 def cmd_analyze(paths: Paths) -> int:
     _require_root("analyze")
     cfg = _load(paths, with_user=False)
-    parsers = {journal.IDENTIFIER: journal.parse_csv, **files.parsers()}
-    events = list(journal.read_new(paths.state / "journal.cursor", parsers))
+    parse_net = partial(journal.parse_csv, default_action=opensnitch.DAEMON_ACTION[cfg.mode])
+    parsers: dict[str, journal.Parser] = {journal.IDENTIFIER: parse_net, **files.parsers()}
+    new = journal.read_new(paths.state / "journal.cursor", parsers)
+    events = [e for e in new if not files.is_routine(e)]
     if not events or not cfg.analyzers:
         return 0
     mapping = containers.ip_map() if cfg.forward_interfaces else {}

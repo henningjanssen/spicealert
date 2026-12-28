@@ -5,6 +5,7 @@ The daemon's syslog logger writes one CSV line per connection
 
   src_ip,src_port,dst_ip,dst_host,dst_port,proto,pid,uid,path,[args],cwd,action,rule
 
+Both are "<nil>" when no rule matched and the daemon applied its default action.
 Fields are not escaped, so we split the fixed head from the left, action and rule
 from the right, and use the brackets around args to find path and cwd.
 """
@@ -24,7 +25,7 @@ CURSOR_PREFIX = "-- cursor: "  # last line of journalctl --show-cursor
 HEAD = ("src_ip", "src_port", "dst_ip", "dst_host", "dst_port", "protocol", "pid", "uid")
 
 
-def parse_csv(message: str) -> dict[str, Any] | None:
+def parse_csv(message: str, default_action: str = "allow") -> dict[str, Any] | None:
     parts = message.strip().split(",", len(HEAD))
     if len(parts) <= len(HEAD):
         return None
@@ -33,6 +34,8 @@ def parse_csv(message: str) -> dict[str, Any] | None:
     if len(tail) != 3:
         return None
     middle, event["action"], event["rule"] = tail
+    if event["action"] == "<nil>":
+        event["action"], event["rule"] = default_action, ""
     path, sep, rest = middle.partition(",[")
     if sep:
         args, _, cwd = rest.rpartition("],")

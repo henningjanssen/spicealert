@@ -6,7 +6,7 @@ notify_users = ["@sudo"]
 [net]
 mode = "popup"
 popup_timeout = 30
-exclude = ["apt", "snapd", "systemd-resolved", "systemd-timesyncd"]
+exclude = ["apt", "snapd", "systemd-resolved", "systemd-timesyncd", "chrony", "falco"]
 sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
 # Bridges whose outgoing traffic is intercepted like local programs: Docker
 # (docker0, br-*), Podman, libvirt VMs, LXD. Set to [] to monitor only this host.
@@ -25,4 +25,7 @@ exclude = [
   # Browsers may read their own profiles, nothing else.
   { program = "firefox", watch = ["browser-secrets"] },
   { program = "chromium", watch = ["browser-secrets"] },
+  # Command-line tools may read their own login, nothing else.
+  { program = "/usr/bin/docker", home = [".docker/config.json"] },
+  { program = "/usr/bin/gh", home = [".config/gh/hosts.yml"] },
 ]

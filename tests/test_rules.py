@@ -24,6 +24,16 @@ def test_firefox_preset_matches_deb_and_snap_only(paths: Paths) -> None:
         assert not rx.match(other)
 
 
+def test_chrony_and_falco_presets(paths: Paths) -> None:
+    for name, programs in {
+        "chrony": ["/usr/sbin/chronyd"],
+        "falco": ["/usr/bin/falco", "/usr/bin/falcoctl"],
+    }.items():
+        rx = re.compile(config.load_preset(config.presets(paths)[name]).regex)
+        assert all(rx.match(p) for p in programs)
+        assert not rx.match(programs[0] + "x")
+
+
 def test_all_presets_compile(paths: Paths) -> None:
     for path in config.presets(paths).values():
         re.compile(config.load_preset(path).regex)

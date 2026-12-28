@@ -1,0 +1,2 @@
+description = "chrony (NTP)"
+regex = '^/usr/sbin/chronyd$'

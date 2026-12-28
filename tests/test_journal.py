@@ -43,6 +43,14 @@ def test_parse_csv_without_rule_and_host() -> None:
     assert e["process"] == "/usr/bin/dig" and e["args"] == ""
 
 
+def test_parse_csv_default_action() -> None:
+    line = LINE.replace("allow,spicealert-allow-curl", "<nil>,<nil>")  # no rule matched
+    e = journal.parse_csv(line)
+    assert e is not None and (e["action"], e["rule"]) == ("allow", "")
+    e = journal.parse_csv(line, default_action="deny")
+    assert e is not None and e["action"] == "deny"
+
+
 @pytest.mark.parametrize(
     "bad",
     [
