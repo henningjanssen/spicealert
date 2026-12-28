@@ -59,13 +59,18 @@ def _any_of(
 ) -> str:
     parts = [f"{field} in ({', '.join(map(_q, exact))})"] if exact else []
     parts += [f"{field} startswith {_q(p)}" for p in prefixes]
-    parts += [f"{field} endswith {_q(s)}" for s in suffixes]
+    if suffixes:
+        # One set lookup on the file name spares most opens the suffix comparisons.
+        names = dict.fromkeys(s.rsplit("/", 1)[1] for s in suffixes)
+        ends = " or ".join(f"{field} endswith {_q(s)}" for s in suffixes)
+        parts.append(f"(fd.filename in ({', '.join(map(_q, names))}) and ({ends}))")
     return f"({' or '.join(parts)})"
 
 
 def condition(rule: watch.Rule) -> str:
     f = rule.files
-    cond = f"({OPEN_READ}) and {_any_of('fd.name', f.exact, f.prefixes, f.suffixes)}"
+    # Path first: it rules out nearly every open, and OPEN_READ costs more (measured).
+    cond = f"{_any_of('fd.name', f.exact, f.prefixes, f.suffixes)} and ({OPEN_READ})"
     if rule.only:
         cond += f" and {_any_of('proc.exepath', rule.only.exact, rule.only.prefixes)}"
     if rule.skip:

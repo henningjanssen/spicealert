@@ -40,9 +40,9 @@ def test_condition() -> None:
         skip=watch.Programs(("/usr/bin/ssh",), ("/snap/firefox/",)),
     )
     assert falco.condition(rule) == (
-        f"({falco.OPEN_READ}) and "
         '(fd.name in ("/etc/shadow") or fd.name startswith "/home/a/.gnupg/" '
-        'or fd.name endswith "/.ssh/id_rsa") and '
+        'or (fd.filename in ("id_rsa") and (fd.name endswith "/.ssh/id_rsa"))) and '
+        f"({falco.OPEN_READ}) and "
         'not (proc.exepath in ("/usr/bin/ssh") or proc.exepath startswith "/snap/firefox/")'
     )
     only = watch.Rule(
