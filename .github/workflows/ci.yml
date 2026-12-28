@@ -121,6 +121,11 @@ jobs:
           sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/gnucat (uid 0) .* /etc/shadow \[spicealert-shadow\]'
           sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/gnuhead .*\[spicealert-block-ci\]'
           if sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/passwd'; then exit 1; fi
+      - name: engine logs
+        if: failure()
+        run: |
+          if [ "${{ matrix.engine }}" = tetragon ]; then sudo tetra tracingpolicy list || true; fi
+          sudo journalctl -u "falco*" -u "*tetragon*" --no-pager | tail -150
       - name: purge removes engine files
         run: |
           sudo apt-get purge -y spicealert
