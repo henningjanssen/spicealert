@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
 """Report a process that read a watched file and then opened a connection.
 
-Once per program, file, destination and day. Matches by pid, so a secret handed to
-another process (`cat key | curl ...`) is not linked. Keeps recent events in
+Once per program, file, destination, origin (parent processes) and day. Matches by pid,
+so a secret handed to another process (`cat key | curl ...`) is not linked. Keeps recent events in
 $SPICEALERT_STATE_DIR/recent.json, because the two halves may arrive in different runs.
 """
 
@@ -29,7 +29,8 @@ for line in sys.stdin:
     if e["pid"] <= 0:
         continue
     if e["kind"] == "file" and e["rule"].startswith("spicealert-") and e["access"] != "denied":
-        reads.append({k: e[k] for k in ("time", "pid", "uid", "process", "program", "path")})
+        read = {k: e[k] for k in ("time", "pid", "uid", "process", "program", "path")}
+        reads.append({**read, "parents": e.get("parents", [])})
     elif e["kind"] == "net" and e["action"] == "allow":
         ip = ipaddress.ip_address(e["dst_ip"])
         if not (ip.is_loopback or ip.is_multicast):
@@ -41,14 +42,16 @@ for r in reads:
     by_pid.setdefault(r["pid"], []).append(r)
 for c in conns:
     for r in by_pid.get(c["pid"], []):
-        key = "\0".join((r["program"], r["path"], c["program"], c["dest"]))
+        key = "\0".join((r["program"], r["path"], c["program"], c["dest"], *r.get("parents", [])))
         if key in reported or not -SLACK <= c["time"] - r["time"] <= WINDOW:
             continue
         reported.add(key)
         # The same pid with another program: the reader replaced itself (exec).
         via = f" as {c['program']}" if c["process"] != r["process"] else ""
         who = f"{r['program']} (uid {r['uid']}, pid {r['pid']})"
-        print(f"critical\t{who} read {r['path']} and then connected to {c['dest']}{via}")
+        parents = r.get("parents")
+        origin = f", started by {' <- '.join(parents)}" if parents else ""
+        print(f"critical\t{who} read {r['path']} and then connected to {c['dest']}{via}{origin}")
 
 state = {
     "day": today,

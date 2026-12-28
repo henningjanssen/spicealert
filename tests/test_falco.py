@@ -21,6 +21,14 @@ ALERT = {
         "proc.cmdline": "cat /home/u/.ssh/id_ed25519",
         "proc.exepath": "/usr/bin/cat",
         "proc.pid": 4242,
+        "proc.aexepath[1]": "/usr/bin/dash",
+        "proc.acmdline[1]": "sh -c cat /home/u/.ssh/id_ed25519",
+        "proc.aexepath[2]": "/opt/node/bin/node",
+        "proc.acmdline[2]": "npm-cli.js /opt/npm-cli.js install",
+        "proc.aexepath[3]": "/usr/bin/bash",
+        "proc.acmdline[3]": "bash",
+        "proc.aexepath[4]": None,
+        "proc.acmdline[4]": None,
         "user.uid": 1000,
     },
     "priority": "Warning",
@@ -148,9 +156,13 @@ def test_file_access_analyzer(tmp_path: Path) -> None:
         ).stdout
 
     assert run([event, event, net]) == (
-        "warning\t/usr/bin/cat (uid 1000) read /home/u/.ssh/id_ed25519 [spicealert-ssh-keys]\n"
+        "warning\t/usr/bin/cat (uid 1000, pid 4242) read /home/u/.ssh/id_ed25519 "
+        "[spicealert-ssh-keys], started by /usr/bin/dash (inline code) <- "
+        "/opt/node/bin/node /opt/npm-cli.js <- /usr/bin/bash\n"
     )
     assert run([event]) == ""  # once per day
+    # the same program and file, started by something else, is news
+    assert "started by /usr/bin/zsh\n" in run([event | {"parents": ["/usr/bin/zsh"]}])
 
 
 def test_validate_checks_file_presets(paths: Paths, tmp_path: Path) -> None:

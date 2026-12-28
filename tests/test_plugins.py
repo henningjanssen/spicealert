@@ -139,6 +139,7 @@ def test_secret_then_connect_analyzer(tmp_path: Path) -> None:
         "path": "/home/me/.ssh/id_ed25519",
         "access": "read",
         "rule": "spicealert-ssh-keys",
+        "parents": ["/usr/bin/bash", "/snap/code/285/usr/share/code/code"],
     }
     conn = {**EVENT, "action": "allow", "time": now + 1, "pid": 42, "process": read["process"]}
     # the connection arrives in a later run than the read, and is reported once
@@ -146,14 +147,17 @@ def test_secret_then_connect_analyzer(tmp_path: Path) -> None:
     out = _analyzer(script, [conn, conn], tmp_path)
     assert out == (
         "critical\t/usr/bin/python3.14 (uid 1000, pid 42) read /home/me/.ssh/id_ed25519 "
-        "and then connected to evil.example.com\n"
+        "and then connected to evil.example.com, "
+        "started by /usr/bin/bash <- /snap/code/285/usr/share/code/code\n"
     )
     assert _analyzer(script, [conn], tmp_path) == ""
+    out = _analyzer(script, [{**read, "parents": ["/usr/bin/zsh"]}, conn], tmp_path)
+    assert out.endswith("started by /usr/bin/zsh\n") and out.count("\n") == 1
     # a read logged just after the connection, one run later; the reader exec'd curl
     late = {**conn, "pid": 43, "process": "/usr/bin/curl", "time": now}
     assert _analyzer(script, [late], tmp_path) == ""
     out = _analyzer(script, [{**read, "pid": 43}], tmp_path)
-    assert out.endswith("connected to evil.example.com as /usr/bin/curl\n")
+    assert "connected to evil.example.com as /usr/bin/curl, started by" in out
 
 
 @pytest.mark.parametrize(

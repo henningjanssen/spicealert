@@ -120,8 +120,13 @@ See [plugins.md](plugins.md#analyzers). File events have `"kind": "file"`.
 - `/etc/shadow`, read by debconf's Perl scripts (`dpkg-preconfigure`, `dpkg-reconfigure`, `/usr/share/debconf/frontend`) while packages are installed. Any other Perl script is still reported.
 - `/etc/pam.d/`, read by `pkexec`. Only Falco's own rules report this.
 
+## What the journal keeps
+
+Alerts hide code passed on the command line (`(inline code)`), but the engines' raw events hold the full command lines of the reading program and its parents. A password given as an argument can end up there. Members of the `adm` and `systemd-journal` groups can read them, and the optional log stack stores them too.
+
 ## Not covered
 
+- Reads with the same origin as an earlier one that day: two different `sh -c` commands started by the same program look alike in an alert, and only the first is reported. The raw events have both.
 - Reads through file descriptors opened before the engine started.
 - Programs inside containers are reported with their path inside the container.
 - Writes and deletions with Falco: only reads are watched. Tetragon reports every open, also for writing; renames and deletions are not watched.

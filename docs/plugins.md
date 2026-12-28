@@ -61,11 +61,13 @@ File access (`"kind": "file"`, see [files.md](files.md)):
 {"kind": "file", "time": 1700000000, "engine": "falco", "uid": 1000, "pid": 4242,
  "process": "/usr/bin/cat", "program": "/usr/bin/cat",
  "args": "cat /home/me/.ssh/id_ed25519", "cwd": "/home/me",
+ "parents": ["/usr/bin/bash", "/snap/code/285/usr/share/code/code"],
  "path": "/home/me/.ssh/id_ed25519", "access": "read", "rule": "spicealert-ssh-keys",
  "severity": "warning", "output": "..."}
 ```
 
 - `rule` is `spicealert-<watch preset>` or `spicealert-block-<name>` for spicealert's rules, or the name of one of the engine's own rules. `path` can be empty for engine rules that aren't about a file.
+- `parents` names the processes that started this one, the direct parent first, in the form of `program`. Falco gives up to four; Tetragon gives the direct parent, and more if it exports ancestors. Empty for the engines' own rules. Connections have no `parents`, because OpenSnitch doesn't log them.
 - `access` is `read` (Falco), `open` (Tetragon: opened for reading or writing), or `denied` when a block stopped it.
 - `severity` comes from the watch preset (or the engine's priority); `uid` and `pid` are -1 when unknown.
 
@@ -78,8 +80,8 @@ Shipped analyzers:
 | Name | Reports |
 |------|---------|
 | `blocklist-hits` (on by default) | connections denied by a blocklist |
-| `file-access` (on by default) | watched files read by untrusted programs, once per program, file and day |
-| `secret-then-connect` | a process that read a watched file and then opened a connection, once per program, file, destination and day |
+| `file-access` (on by default) | watched files read by untrusted programs, once per program, file, origin (parent processes) and day |
+| `secret-then-connect` | a process that read a watched file and then opened a connection, once per program, file, destination, origin and day |
 | `rare-port` | allowed connections to uncommon ports, once per program and port; not loopback or multicast |
 | `new-country` | a program contacting a country it hasn't contacted before (needs `geoip-bin`) |
 

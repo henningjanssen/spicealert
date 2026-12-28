@@ -21,6 +21,8 @@ EVENT = {
             "binary": "/usr/bin/cat",
             "arguments": "/home/u/.ssh/id_ed25519",
         },
+        "parent": {"binary": "/usr/bin/python3.14", "arguments": "/opt/tool.py -v"},
+        "ancestors": [{"binary": "/usr/bin/bash"}],
         "function_name": "security_file_open",
         "args": [{"file_arg": {"path": "/home/u/.ssh/id_ed25519", "permission": "-rw-------"}}],
         "action": "KPROBE_ACTION_POST",
@@ -110,6 +112,7 @@ def test_parse() -> None:
         "/home/u/.ssh/id_ed25519",
     )
     assert (e["access"], e["severity"], e["rule"]) == ("open", "warning", "spicealert-ssh-keys")
+    assert e["parents"] == ["/usr/bin/python3.14 /opt/tool.py", "/usr/bin/bash"]
     denied = json.loads(json.dumps(EVENT))
     denied["process_kprobe"]["action"] = "KPROBE_ACTION_OVERRIDE"
     d = tetragon.parse(json.dumps(denied))

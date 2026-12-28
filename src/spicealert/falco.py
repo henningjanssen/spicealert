@@ -19,7 +19,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from spicealert import watch
+from spicealert import program, watch
 from spicealert.env import write_if_changed
 
 IDENTIFIER = "falco"
@@ -51,6 +51,8 @@ OUTPUT = (
     "file=%fd.name exe=%proc.exepath uid=%user.uid pid=%proc.pid "
     "cwd=%proc.cwd cmdline=%proc.cmdline"
 )
+PARENTS = range(1, 5)  # levels of parent processes to record, 1 = the direct parent
+OUTPUT += "".join(f" parent{i}=%proc.aexepath[{i}] cmdline{i}=%proc.acmdline[{i}]" for i in PARENTS)
 
 
 def _q(value: str) -> str:
@@ -146,6 +148,11 @@ def parse(message: str) -> dict[str, Any] | None:
         "process": str(fields.get("proc.exepath") or fields.get("proc.name") or ""),
         "args": str(fields.get("proc.cmdline") or ""),
         "cwd": str(fields.get("proc.cwd") or ""),
+        "parents": [
+            program.label({"process": exe, "args": fields.get(f"proc.acmdline[{i}]") or ""})
+            for i in PARENTS
+            if (exe := fields.get(f"proc.aexepath[{i}]")) not in (None, "", "<NA>")
+        ],
         "path": str(fields.get("fd.name") or ""),
         "access": "read",
         "rule": rule,

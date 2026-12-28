@@ -56,7 +56,7 @@ spicealert doctor
 | `browser-secrets` | Firefox and Chromium/Chrome profiles (deb and snap) |
 | `keyrings` | GNOME Keyring, KWallet |
 
-Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`/`chromium` for their own profiles, and `docker` and `gh` for their own login file. Each alert names the program (and the script, for Python, Node and the like), the user and the file, once per program and file per day. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
+Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`/`chromium` for their own profiles, and `docker` and `gh` for their own login file. Each alert names the program (and the script, for Python, Node and the like), the user and the file, once per program, file and day. The same read started by something else, such as a script running `cat` after you did, is reported again. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
 
 ## Quick start
 
@@ -173,7 +173,7 @@ analyzers = ["secret-then-connect", "rare-port"]
 
 Tools that use their own credentials, such as `npm` or `aws`, match `secret-then-connect` too. Trust them for that file: `spicealert files exclude <program> --path '~/.npmrc'`.
 
-For Python, Node, Perl, Ruby, PHP and shells, alerts also name the script: `/usr/bin/python3.14 /home/me/tool.py`. The name comes from the command line, so a malicious program can fake it. See [docs/plugins.md](docs/plugins.md) for all analyzers.
+For Python, Node, Perl, Ruby, PHP and shells, alerts also name the script: `/usr/bin/python3.14 /home/me/tool.py`. The name comes from the command line, so a malicious program can fake it. File alerts also show what started the program, up to four levels with Falco: `/usr/bin/cat (uid 1000, pid 4242) read …, started by /usr/bin/dash <- /usr/bin/node /opt/npm-cli.js <- /usr/bin/bash`. Connection alerts can't, because OpenSnitch doesn't log parents. See [docs/plugins.md](docs/plugins.md) for all analyzers.
 
 ## Notifications
 

@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from spicealert import watch
+from spicealert import program, watch
 from spicealert.env import write_if_changed
 
 IDENTIFIER = "tetragon-events"
@@ -176,6 +176,14 @@ def parse(message: str) -> dict[str, Any] | None:
         "process": str(proc.get("binary", "")),
         "args": str(proc.get("arguments", "")),
         "cwd": str(proc.get("cwd", "")),
+        # Tetragon adds "ancestors" (beyond the parent) only when configured to.
+        "parents": [
+            program.label(
+                {"engine": "tetragon", "process": p["binary"], "args": p.get("arguments", "")}
+            )
+            for p in [kp.get("parent") or {}, *(kp.get("ancestors") or [])]
+            if p.get("binary")
+        ],
         "path": str((first.get("file_arg") or {}).get("path", "")),
         "access": "denied" if denied else "open",  # security_file_open: read or write
         "rule": str(kp.get("policy_name", "")),

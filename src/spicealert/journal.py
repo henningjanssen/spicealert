@@ -69,7 +69,8 @@ def read_new(
     parsers = parsers or {IDENTIFIER: parse_csv}
     cursor_file.parent.mkdir(parents=True, exist_ok=True)
     first = not cursor_file.exists()
-    cmd = ["journalctl", "--no-pager", "-o", "json"]
+    # --all: without it, JSON output replaces messages over 4096 bytes with null
+    cmd = ["journalctl", "--no-pager", "--all", "-o", "json"]
     cmd += [f"--since={since}", "--show-cursor"] if first else [f"--cursor-file={cursor_file}"]
     cmd += [f"SYSLOG_IDENTIFIER={ident}" for ident in parsers]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
