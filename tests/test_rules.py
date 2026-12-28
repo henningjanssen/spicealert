@@ -83,6 +83,17 @@ def test_sync_scopes_and_foreign_rules(paths: Paths) -> None:
     assert not list(d.glob(".*"))  # no temp files left
 
 
+def test_only_passive_mode_allows_everything(paths: Paths) -> None:
+    def rule(mode: str) -> list[rules.Rule]:
+        all_rules = rules.system_rules(config.Config(mode=mode), paths)
+        return [r for r in all_rules if r["operator"]["operand"] == "true"]
+
+    assert rule("popup") == rule("strict") == []
+    (allow_all,) = rule("passive")
+    assert allow_all["action"] == "allow"
+    assert allow_all["precedence"] is False  # or it would beat the blocklist denies
+
+
 def test_sync_triggers_the_daemons_live_reload(paths: Paths) -> None:
     # OpenSnitch reloads a rule only on a write (IN_MODIFY) to the .json file itself.
     paths.rules_dir.mkdir(parents=True, exist_ok=True)

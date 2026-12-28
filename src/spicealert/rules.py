@@ -102,7 +102,13 @@ def blocklist_rules(paths: Paths) -> list[Rule]:
 
 
 def system_rules(cfg: Config, paths: Paths) -> list[Rule]:
-    return [exclusion_rule(i, paths) for i in cfg.exclude] + blocklist_rules(paths)
+    rules = [exclusion_rule(i, paths) for i in cfg.exclude] + blocklist_rules(paths)
+    if cfg.mode == "passive":
+        # The daemon asks the UI about every connection without a matching rule, and the UI's
+        # disable_popups doesn't stop that (dialogs/prompt.py). So always match; denies still win.
+        desc = "spicealert passive mode: allow and log everything else"
+        rules.append(make_rule(f"{PREFIX}allow-all", desc, "allow", _op("simple", "true", "")))
+    return rules
 
 
 def user_rules(cfg: Config, paths: Paths, uid: int) -> list[Rule]:

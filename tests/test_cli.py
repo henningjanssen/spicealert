@@ -89,6 +89,9 @@ def test_exclude_unexclude_and_mode(paths: Paths) -> None:
     assert not list(paths.rules_dir.glob("spicealert-allow-usr-bin-curl*"))
     assert cli.main(["net", "mode", "passive"]) == 0
     assert 'net.mode = "passive"' in (paths.etc / "conf.d" / "50-local.toml").read_text()
+    assert (paths.rules_dir / "spicealert-allow-all.json").exists()
+    assert cli.main(["net", "mode", "popup"]) == 0
+    assert not (paths.rules_dir / "spicealert-allow-all.json").exists()
 
 
 def test_non_root_exclude_goes_through_sudo(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:
