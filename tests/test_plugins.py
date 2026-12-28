@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
+import pytest
 from conftest import REPO, write
 
 from spicealert import plugins
@@ -114,3 +117,55 @@ def test_rare_port_analyzer_reports_once(tmp_path: Path) -> None:
     assert "uncommon port" in _analyzer("rare-port.py", [ev, ev], tmp_path)
     assert _analyzer("rare-port.py", [ev], tmp_path) == ""
     assert json.loads((tmp_path / "seen.json").read_text()) == ["/usr/bin/curl:6667"]
+
+
+def test_secret_then_connect_analyzer(tmp_path: Path) -> None:
+    script = "secret-then-connect.py"
+    now = int(time.time())
+    read = {
+        "kind": "file",
+        "time": now,
+        "pid": 42,
+        "uid": 1000,
+        "process": "/usr/bin/python3.14",
+        "path": "/home/me/.ssh/id_ed25519",
+        "access": "read",
+        "rule": "spicealert-ssh-keys",
+    }
+    conn = {**EVENT, "action": "allow", "time": now + 1, "pid": 42, "process": read["process"]}
+    # the connection arrives in a later run than the read, and is reported once
+    assert _analyzer(script, [read], tmp_path) == ""
+    out = _analyzer(script, [conn, conn], tmp_path)
+    assert out == (
+        "critical\t/usr/bin/python3.14 (uid 1000, pid 42) read /home/me/.ssh/id_ed25519 "
+        "and then connected to evil.example.com\n"
+    )
+    assert _analyzer(script, [conn], tmp_path) == ""
+    # a read logged just after the connection, one run later; the reader exec'd curl
+    late = {**conn, "pid": 43, "process": "/usr/bin/curl", "time": now}
+    assert _analyzer(script, [late], tmp_path) == ""
+    out = _analyzer(script, [{**read, "pid": 43}], tmp_path)
+    assert out.endswith("connected to evil.example.com as /usr/bin/curl\n")
+
+
+@pytest.mark.parametrize(
+    ("read", "conn"),
+    [
+        ({}, {"pid": 7}),  # another process
+        ({}, {"dst_ip": "127.0.0.53"}),  # stays on this machine
+        ({}, {"action": "deny"}),
+        ({}, {"offset": 301}),  # too long after the read
+        ({}, {"offset": -6}),  # before the read
+        ({"access": "denied"}, {}),
+        ({"rule": "Read sensitive file untrusted"}, {}),  # not a file the user watches
+        ({"pid": -1}, {"pid": -1}),  # unknown pids are not the same process
+    ],
+)
+def test_secret_then_connect_ignores(
+    tmp_path: Path, read: dict[str, Any], conn: dict[str, Any]
+) -> None:
+    now = int(time.time())
+    base = {"time": now, "pid": 42, "uid": 1000, "process": "/usr/bin/node"}
+    file = {"kind": "file", "path": "/x", "access": "read", "rule": "spicealert-ssh-keys"}
+    net = {**EVENT, **base, "action": "allow", "time": now + conn.pop("offset", 0), **conn}
+    assert _analyzer("secret-then-connect.py", [{**base, **file, **read}, net], tmp_path) == ""

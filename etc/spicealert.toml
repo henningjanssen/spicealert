@@ -4,7 +4,7 @@
 # Check with: spicealert validate      See all values with: spicealert config
 
 # Extra analyzers (see /usr/share/spicealert/plugins/analyzers)
-# analyzers = ["blocklist-hits", "rare-port"]
+# analyzers = ["secret-then-connect", "rare-port"]
 
 # Optional log stack on this machine, as Podman containers (see docs/observe.md):
 # victorialogs (journal storage), grafana (dashboard at http://127.0.0.1:3000),
