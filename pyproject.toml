@@ -27,6 +27,9 @@ dev = [
     "yamllint==1.38.0",
 ]
 
+[tool.uv]
+exclude-newer = "7 days" # lockfile maintenance ignores Renovate's minimumReleaseAge; keep both equal
+
 [tool.uv.build-backend]
 module-name = "spicealert"
 

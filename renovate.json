@@ -4,9 +4,9 @@
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
   "semanticCommitScope": "deps",
-  "minimumReleaseAge": "14 days",
-  "lockFileMaintenance": {"enabled": true, "schedule": ["before 6am on monday"]},
-  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "lockFileMaintenance": {"enabled": true, "schedule": ["at any time"]},
+  "schedule": ["at any time"],
   "packageRules": [
     {
       "description": "Dev tools from PyPI: one PR for minor and patch",

@@ -12,7 +12,8 @@ ADR 0010 pins everything exactly and used Dependabot for updates. spicealert has
 - Use **Renovate** (`renovate.json`) for all of them and drop `.github/dependabot.yml`. Exact pins and lock hashes stay as in ADR 0010.
 - Built-in managers: `pep621` (pyproject.toml + `uv.lock`), `github-actions` (pinned by SHA via `config:best-practices`), `mise` (`mise.toml` + `mise.lock`), `quadlet` (image tag + digest).
 - Custom managers: the `# renovate:` comment above `TETRAGON_VERSION` (GitHub releases), and the Grafana plugin in the Grafana quadlet (a custom datasource on grafana.com's plugin API).
-- `minimumReleaseAge: 14 days`, weekly schedule, grouped PRs per ecosystem; `chore(deps)` and `ci(deps)` commit prefixes, which fit Conventional Commits.
+- `minimumReleaseAge: 7 days`, no schedule window (`at any time`, also for lockfile maintenance), so every Renovate run may open PRs; the hourly cadence comes from whatever runs Renovate. Grouped PRs per ecosystem; `chore(deps)` and `ci(deps)` commit prefixes, which fit Conventional Commits.
+- `exclude-newer = "7 days"` in `[tool.uv]` applies the same wait to everything uv resolves, including indirect packages during lockfile maintenance, which `minimumReleaseAge` does not cover. Keep the two values equal.
 - `renovate-config-validator` and `renovate --platform=local --dry-run=extract` (pinned Renovate version) check the config locally.
 
 ## Consequences
