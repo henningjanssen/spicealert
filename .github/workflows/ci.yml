@@ -54,6 +54,7 @@ jobs:
           test -f "/etc/opensnitchd/rules/spicealert-u$(id -u tester)-allow-firefox.json"
       - name: docker traffic is intercepted, blocked and attributed
         run: |
+          sudo systemctl stop spicealert-analyze.timer # it would race our own analyze runs
           grep -q "spicealert: intercept new connections from docker0" /etc/opensnitchd/system-fw.json
           sudo docker run -d --name ci-web alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sleep 600
           ip=$(getent ahostsv4 example.com | awk 'NR==1 {print $1}')
@@ -103,6 +104,7 @@ jobs:
           grep -q 'files.engine = "${{ matrix.engine }}"' /etc/spicealert/conf.d/50-local.toml
       - name: untrusted read is reported, trusted read is not
         run: |
+          sudo systemctl stop spicealert-analyze.timer # it would race our own analyze runs
           echo 'files.block = [{ name = "ci", program = "/usr/bin/gnuhead", watch = ["shadow"] }]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
           sudo spicealert apply
           sleep 15 # engine reload
