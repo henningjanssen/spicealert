@@ -99,6 +99,9 @@ def policies(rules: list[watch.Rule], *, override: bool) -> dict[str, dict[str, 
                     ]
                 },
             }
+            if rule.block and override:
+                # Tetragon refuses to start on an Override of a security_* hook otherwise.
+                out[name]["spec"]["options"] = [{"name": "disable-kprobe-multi", "value": "1"}]
     return out
 
 

@@ -5,7 +5,8 @@ them on change, `watch_config_files: true`):
 
   /etc/falco/rules.d/spicealert.yaml    one Falco rule per watch.Rule
   /etc/falco/config.d/spicealert.yaml   json_output + syslog_output, so alerts reach
-                                        journald as SYSLOG_IDENTIFIER=falco
+                                        journald as SYSLOG_IDENTIFIER=falco;
+                                        rule_matching, so every matching rule alerts
 
 Both are written as JSON, which is valid YAML: no YAML library needed. Falco's own
 default rules stay active; their alerts are parsed the same way.
@@ -28,6 +29,8 @@ CONFIG = {
     "json_output": True,
     "json_include_output_property": True,
     "syslog_output": {"enabled": True},
+    # Default "first" lets Falco's own rules (and our watch rules) hide later ones.
+    "rule_matching": "all",
 }
 SERVICES = ("falco-modern-bpf.service", "falco-kmod.service", "falco-bpf.service")
 
@@ -56,13 +59,18 @@ def _any_of(
 ) -> str:
     parts = [f"{field} in ({', '.join(map(_q, exact))})"] if exact else []
     parts += [f"{field} startswith {_q(p)}" for p in prefixes]
-    parts += [f"{field} endswith {_q(s)}" for s in suffixes]
+    if suffixes:
+        # One set lookup on the file name spares most opens the suffix comparisons.
+        names = dict.fromkeys(s.rsplit("/", 1)[1] for s in suffixes)
+        ends = " or ".join(f"{field} endswith {_q(s)}" for s in suffixes)
+        parts.append(f"(fd.filename in ({', '.join(map(_q, names))}) and ({ends}))")
     return f"({' or '.join(parts)})"
 
 
 def condition(rule: watch.Rule) -> str:
     f = rule.files
-    cond = f"({OPEN_READ}) and {_any_of('fd.name', f.exact, f.prefixes, f.suffixes)}"
+    # Path first: it rules out nearly every open, and OPEN_READ costs more (measured).
+    cond = f"{_any_of('fd.name', f.exact, f.prefixes, f.suffixes)} and ({OPEN_READ})"
     if rule.only:
         cond += f" and {_any_of('proc.exepath', rule.only.exact, rule.only.prefixes)}"
     if rule.skip:
@@ -122,7 +130,7 @@ def parse(message: str) -> dict[str, Any] | None:
 
     def num(key: str) -> int:
         try:
-            return int(fields.get(key) or -1)
+            return int(fields.get(key, -1))
         except (TypeError, ValueError):
             return -1
 

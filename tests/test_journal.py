@@ -72,15 +72,17 @@ def test_read_new_uses_cursor_file(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
     def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         calls.append(cmd)
-        out = "\n".join(json.dumps(e) for e in entries) + "\nnot json\n"
+        out = "\n".join(json.dumps(e) for e in entries) + "\nnot json\n-- cursor: s=abc\n"
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     cursor = tmp_path / "state" / "journal.cursor"
     events = list(journal.read_new(cursor))
     assert len(events) == 1 and events[0]["time"] == 1_700_000_000
-    assert f"--cursor-file={cursor}" in calls[0] and "SYSLOG_IDENTIFIER=opensnitch" in calls[0]
+    assert "--show-cursor" in calls[0] and "SYSLOG_IDENTIFIER=opensnitch" in calls[0]
     assert any(c.startswith("--since=") for c in calls[0])
-    cursor.write_text("s=abc")
+    assert not any(c.startswith("--cursor-file=") for c in calls[0])  # systemd 259 rejects both
+    assert cursor.read_text() == "s=abc\n"
     list(journal.read_new(cursor))
+    assert f"--cursor-file={cursor}" in calls[1]
     assert not any(c.startswith("--since=") for c in calls[1])

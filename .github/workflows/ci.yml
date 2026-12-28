@@ -22,7 +22,8 @@ jobs:
 
   smoke:
     # Real install on a real kernel: the daemon needs NFQUEUE and systemd.
-    runs-on: ubuntu-24.04
+    # 26.04 is the first LTS with OpenSnitch 1.6 (24.04 has 1.5.8).
+    runs-on: ubuntu-26.04
     needs: check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,9 +54,11 @@ jobs:
           test -f "/etc/opensnitchd/rules/spicealert-u$(id -u tester)-allow-firefox.json"
       - name: docker traffic is intercepted, blocked and attributed
         run: |
+          sudo systemctl stop spicealert-analyze.timer # it would race our own analyze runs
           grep -q "spicealert: intercept new connections from docker0" /etc/opensnitchd/system-fw.json
           sudo docker run -d --name ci-web alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sleep 600
           ip=$(getent ahostsv4 example.com | awk 'NR==1 {print $1}')
+          sudo mkdir -p /etc/spicealert/sources.d
           printf '#!/bin/sh\necho %s\n' "$ip" | sudo tee /etc/spicealert/sources.d/ci-test.sh
           sudo chmod +x /etc/spicealert/sources.d/ci-test.sh
           echo 'net.sources = ["ci-test"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
@@ -80,7 +83,8 @@ jobs:
 
   smoke-files:
     # Real engines on a real kernel (BTF, eBPF): a watched read must become a finding.
-    runs-on: ubuntu-24.04
+    # gnucat/gnuhead: on 26.04 cat and head are symlinks, and rules match the resolved path.
+    runs-on: ubuntu-26.04
     needs: check
     strategy:
       fail-fast: false
@@ -100,24 +104,30 @@ jobs:
           grep -q 'files.engine = "${{ matrix.engine }}"' /etc/spicealert/conf.d/50-local.toml
       - name: untrusted read is reported, trusted read is not
         run: |
-          echo 'files.block = [{ name = "ci", program = "/usr/bin/head", watch = ["shadow"] }]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
+          sudo systemctl stop spicealert-analyze.timer # it would race our own analyze runs
+          echo 'files.block = [{ name = "ci", program = "/usr/bin/gnuhead", watch = ["shadow"] }]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
           sudo spicealert apply
           sleep 15 # engine reload
           sudo journalctl -n0 >/dev/null
           sudo spicealert analyze # sets the cursor
-          sudo cat /etc/shadow >/dev/null
+          sudo gnucat /etc/shadow >/dev/null
           sudo passwd -S root >/dev/null # login preset: trusted
           if [ "${{ matrix.engine }}" = tetragon ]; then
-            if sudo head -c1 /etc/shadow; then exit 1; fi # blocked: permission denied
+            if sudo gnuhead -c1 /etc/shadow; then exit 1; fi # blocked: permission denied
           else
-            sudo head -c1 /etc/shadow >/dev/null
+            sudo gnuhead -c1 /etc/shadow >/dev/null
           fi
           sleep 5
           sudo spicealert analyze
           sudo journalctl -t spicealert --no-pager
-          sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/cat (uid 0) .* /etc/shadow \[spicealert-shadow\]'
-          sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/head .*\[spicealert-block-ci\]'
+          sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/gnucat (uid 0) .* /etc/shadow \[spicealert-shadow\]'
+          sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/gnuhead .*\[spicealert-block-ci\]'
           if sudo journalctl -t spicealert --no-pager | grep -q '/usr/bin/passwd'; then exit 1; fi
+      - name: engine logs
+        if: failure()
+        run: |
+          if [ "${{ matrix.engine }}" = tetragon ]; then sudo tetra tracingpolicy list || true; fi
+          sudo journalctl -u "falco*" -u "*tetragon*" --no-pager | tail -150
       - name: purge removes engine files
         run: |
           sudo apt-get purge -y spicealert
@@ -125,7 +135,7 @@ jobs:
 
   smoke-observe:
     # The optional log stack as Podman quadlets (podman is preinstalled on the runner).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
