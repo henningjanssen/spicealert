@@ -17,7 +17,7 @@ flowchart LR
   P --> N[journal + notifications]
 ```
 
-`config.d/spicealert.yaml` turns on `json_output` and `syslog_output`, so alerts reach journald as `SYSLOG_IDENTIFIER=falco`. Falco reloads both files by itself. Falco's own default rules stay active, and their alerts are reported the same way.
+`config.d/spicealert.yaml` turns on `json_output` and `syslog_output`, so alerts reach journald as `SYSLOG_IDENTIFIER=falco`. It also sets `rule_matching: all`, because Falco otherwise stops at the first matching rule and its own rules would hide spicealert's; one read can therefore raise more than one alert. Falco reloads both files by itself. Falco's own default rules stay active, and their alerts are reported the same way.
 
 ### Tetragon
 
