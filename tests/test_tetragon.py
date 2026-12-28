@@ -72,6 +72,16 @@ def test_mixed_programs_become_prefixes_and_blocks_override() -> None:
     assert sel["matchActions"] == [{"action": "Post"}]
 
 
+def test_only_blocking_policies_disable_kprobe_multi() -> None:
+    def options(*, block: bool, override: bool) -> object:
+        (p,) = tetragon.policies([_rule(block=block)], override=override).values()
+        return p["spec"].get("options")
+
+    assert options(block=True, override=True) == [{"name": "disable-kprobe-multi", "value": "1"}]
+    assert options(block=True, override=False) is None
+    assert options(block=False, override=True) is None
+
+
 def test_policies_respect_selector_and_value_limits() -> None:
     many = watch.Match(suffixes=tuple(f"/f{i}" for i in range(50)))  # 7 selectors
     pols = tetragon.policies([_rule(files=many)], override=True)
