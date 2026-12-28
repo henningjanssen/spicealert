@@ -57,6 +57,7 @@ jobs:
           grep -q "spicealert: intercept new connections from docker0" /etc/opensnitchd/system-fw.json
           sudo docker run -d --name ci-web alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sleep 600
           ip=$(getent ahostsv4 example.com | awk 'NR==1 {print $1}')
+          sudo mkdir -p /etc/spicealert/sources.d
           printf '#!/bin/sh\necho %s\n' "$ip" | sudo tee /etc/spicealert/sources.d/ci-test.sh
           sudo chmod +x /etc/spicealert/sources.d/ci-test.sh
           echo 'net.sources = ["ci-test"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
