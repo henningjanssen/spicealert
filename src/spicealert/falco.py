@@ -5,7 +5,8 @@ them on change, `watch_config_files: true`):
 
   /etc/falco/rules.d/spicealert.yaml    one Falco rule per watch.Rule
   /etc/falco/config.d/spicealert.yaml   json_output + syslog_output, so alerts reach
-                                        journald as SYSLOG_IDENTIFIER=falco
+                                        journald as SYSLOG_IDENTIFIER=falco;
+                                        rule_matching, so every matching rule alerts
 
 Both are written as JSON, which is valid YAML: no YAML library needed. Falco's own
 default rules stay active; their alerts are parsed the same way.
@@ -28,6 +29,8 @@ CONFIG = {
     "json_output": True,
     "json_include_output_property": True,
     "syslog_output": {"enabled": True},
+    # Default "first" lets Falco's own rules (and our watch rules) hide later ones.
+    "rule_matching": "all",
 }
 SERVICES = ("falco-modern-bpf.service", "falco-kmod.service", "falco-bpf.service")
 
@@ -122,7 +125,7 @@ def parse(message: str) -> dict[str, Any] | None:
 
     def num(key: str) -> int:
         try:
-            return int(fields.get(key) or -1)
+            return int(fields.get(key, -1))
         except (TypeError, ValueError):
             return -1
 

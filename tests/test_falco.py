@@ -62,6 +62,9 @@ def test_parse() -> None:
         "/home/u/.ssh/id_ed25519",
         "warning",
     )
+    fields = {"user.uid": 0, "proc.pid": None}
+    root = falco.parse(json.dumps(ALERT | {"output_fields": fields}))
+    assert root is not None and (root["uid"], root["pid"]) == (0, -1)
     assert falco.parse("Falco initialized with configuration files:") is None
     assert falco.parse("[1, 2]") is None
     bare = falco.parse(json.dumps({"rule": "Terminal shell in container", "priority": "Notice"}))
@@ -89,6 +92,7 @@ def test_apply_writes_and_removes_falco_files(
     rules = json.loads(rules_file.read_text())  # JSON is YAML; Falco reads it as such
     assert {r["rule"] for r in rules} >= {"spicealert-ssh-keys", "spicealert-shadow"}
     assert json.loads(conf.read_text())["json_output"] is True
+    assert json.loads(conf.read_text())["rule_matching"] == "all"
     mtime = rules_file.stat().st_mtime_ns
     assert cli.main(["apply"]) == 0 and rules_file.stat().st_mtime_ns == mtime  # unchanged
     write(paths.etc / "conf.d" / "90.toml", 'files.engine = "none"\n')
