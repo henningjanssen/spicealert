@@ -141,8 +141,13 @@ def sync(rules_dir: Path, wanted: list[Rule], scope: str) -> tuple[list[str], li
         except (OSError, ValueError):
             pass
         tmp = rules_dir / f".{name}.tmp"  # dotfiles: the daemon only loads *.json
-        tmp.write_text(json.dumps(rule, indent=2) + "\n")
+        text = json.dumps(rule, indent=2) + "\n"
+        tmp.write_text(text)
         tmp.replace(f)
+        # The daemon ignores renames and reloads only on a write (daemon/rule/loader.go,
+        # liveReloadWorker), so write the same bytes again, without truncating.
+        with f.open("r+") as fh:
+            fh.write(text)
         written.append(name)
     for f in rules_dir.glob(f"{PREFIX}*.json"):
         if owned(f.stem) and f.stem not in want:

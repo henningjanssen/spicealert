@@ -110,7 +110,7 @@ sequenceDiagram
     N-->>U: file:line errors, nothing written
   else valid
     N->>F: write changed spicealert-*.json, delete stale ones (own scope only)
-    F-->>D: daemon reloads rule files itself
+    F-->>D: daemon reloads rule files itself (on write events, not on renames)
     N->>F: patch default-config.json (DefaultAction, syslog CSV logger)
     N->>D: systemctl try-restart (only if config changed)
   end

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ctypes
 import json
+import os
 import re
 
 from conftest import write
@@ -79,6 +81,22 @@ def test_sync_scopes_and_foreign_rules(paths: Paths) -> None:
     assert (d / "spicealert-allow-firefox.json").exists()
     assert json.loads((d / "spicealert-allow-firefox.json").read_text())["enabled"] is True
     assert not list(d.glob(".*"))  # no temp files left
+
+
+def test_sync_triggers_the_daemons_live_reload(paths: Paths) -> None:
+    # OpenSnitch reloads a rule only on a write (IN_MODIFY) to the .json file itself.
+    paths.rules_dir.mkdir(parents=True, exist_ok=True)
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_NONBLOCK)
+    assert fd >= 0
+    try:
+        in_modify = 0x2
+        assert libc.inotify_add_watch(fd, os.fsencode(paths.rules_dir), in_modify) >= 0
+        cfg = config.Config(exclude=["firefox"])
+        rules.sync(paths.rules_dir, rules.system_rules(cfg, paths), "system")
+        assert b"spicealert-allow-firefox.json" in os.read(fd, 65536)
+    finally:
+        os.close(fd)
 
 
 def test_narrowed_exclusion_rule(paths: Paths) -> None:
