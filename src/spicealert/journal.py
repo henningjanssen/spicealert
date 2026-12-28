@@ -17,7 +17,10 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from spicealert.env import write_if_changed
+
 IDENTIFIER = "opensnitch"
+CURSOR_PREFIX = "-- cursor: "  # last line of journalctl --show-cursor
 HEAD = ("src_ip", "src_port", "dst_ip", "dst_host", "dst_port", "protocol", "pid", "uid")
 
 
@@ -54,19 +57,23 @@ Parser = Callable[[str], dict[str, Any] | None]
 def read_new(
     cursor_file: Path, parsers: dict[str, Parser] | None = None, *, since: str = "-15min"
 ) -> Iterator[dict[str, Any]]:
-    """Events logged after the saved cursor; journalctl updates the cursor file itself.
-    Without a cursor (first run) only events from `since` on are returned.
+    """Events logged after the saved cursor; journalctl then updates the cursor file itself.
+    Without a cursor (first run) only events from `since` on are returned, and we save the
+    cursor: systemd 259 rejects --since together with --cursor-file.
 
     `parsers` maps SYSLOG_IDENTIFIERs to message parsers (default: OpenSnitch's CSV);
     journalctl ORs repeated matches on the same field."""
     parsers = parsers or {IDENTIFIER: parse_csv}
     cursor_file.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["journalctl", "--no-pager", "-o", "json", f"--cursor-file={cursor_file}"]
+    first = not cursor_file.exists()
+    cmd = ["journalctl", "--no-pager", "-o", "json"]
+    cmd += [f"--since={since}", "--show-cursor"] if first else [f"--cursor-file={cursor_file}"]
     cmd += [f"SYSLOG_IDENTIFIER={ident}" for ident in parsers]
-    if not cursor_file.exists():
-        cmd.append(f"--since={since}")
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
     for line in out.splitlines():
+        if first and line.startswith(CURSOR_PREFIX):
+            write_if_changed(cursor_file, line.removeprefix(CURSOR_PREFIX) + "\n")
+            continue
         try:
             entry = json.loads(line)
         except ValueError:
