@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -251,3 +253,35 @@ def test_apprise(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg.chmod(0o600)
     checks = {c: ok for ok, c, _ in commands.doctor_checks(paths)}
     assert checks[f"{cfg} is private (it holds tokens)"] is True
+
+
+def test_snooze_pauses_desktop_notifications(
+    paths: Paths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("SUDO_USER", raising=False)
+    write(paths.run_user / str(os.getuid()) / "bus", "")
+    monkeypatch.setattr(notify, "which", lambda cmd: f"/usr/bin/{cmd}")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **_: subprocess.CompletedProcess(cmd, 0))
+    me = pwd.getpwuid(os.getuid()).pw_name
+
+    def sent() -> int:
+        return notify.desktop(paths, [me], "critical", "x")
+
+    assert sent() == 1
+    assert cli.main(["snooze", "2h"]) == 0
+    assert sent() == 0
+    assert cli.main(["validate"]) == 0
+    capsys.readouterr()
+    cli.main(["status"])
+    assert "snoozed:     until 20" in capsys.readouterr().out
+    later = time.time() + 2 * 3600 + 1
+    with monkeypatch.context() as m:
+        m.setattr(time, "time", lambda: later)
+        assert sent() == 1  # ends by itself
+    assert cli.main(["unsnooze"]) == 0
+    assert sent() == 1
+    assert cli.main(["unsnooze"]) == 0  # nothing to undo is fine
+    for bad in ("2", "0h", "2w", "99999d"):
+        assert cli.main(["snooze", bad]) == 1
+    monkeypatch.setenv("SUDO_USER", "me")
+    assert cli.main(["snooze", "2h"]) == 1  # would only snooze root

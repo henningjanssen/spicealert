@@ -87,6 +87,9 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("engine", choices=["falco", "tetragon"])
     sub.add_parser("update", help="refresh blocklists from source plugins (root)")
     sub.add_parser("analyze", help="run analyzer plugins on new connections (root)")
+    sz = sub.add_parser("snooze", help="pause your desktop notifications for a while")
+    sz.add_argument("duration", help="e.g. 30m, 2h or 1d")
+    sub.add_parser("unsnooze", help="turn your desktop notifications back on")
     sub.add_parser("status", help="show what spicealert is doing")
     sub.add_parser("doctor", help="check the environment and suggest fixes")
     ac = sub.add_parser("autocomplete", help="print the completion script for a shell")
@@ -176,6 +179,10 @@ def dispatch(  # noqa: PLR0912 one case per subcommand
             return commands.cmd_update(paths)
         case "analyze":
             return commands.cmd_analyze(paths)
+        case "snooze":
+            return commands.cmd_snooze(args.duration)
+        case "unsnooze":
+            return commands.cmd_unsnooze()
         case "status":
             return commands.cmd_status(paths)
         case "doctor":

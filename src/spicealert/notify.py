@@ -6,6 +6,7 @@ import grp
 import pwd
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from spicealert.config import load
@@ -48,7 +49,7 @@ def resolve_users(entries: list[str]) -> list[pwd.struct_passwd]:
 
 
 def desktop(paths: Paths, users: list[str], severity: str, message: str) -> int:
-    """Send to every listed user with a running session bus who hasn't opted out."""
+    """Send to every listed user with a running session bus who hasn't opted out or snoozed."""
     if not which("notify-send") or not which("setpriv"):
         return 0
     sent = 0
@@ -57,7 +58,7 @@ def desktop(paths: Paths, users: list[str], severity: str, message: str) -> int:
         if not bus.exists():
             continue
         cfg, _ = load(paths, uid=pw.pw_uid, trusted=False)
-        if cfg.notify == "none":
+        if cfg.notify == "none" or cfg.snooze_until > time.time():
             continue
         cmd = [
             "setpriv",

@@ -103,6 +103,7 @@ spicealert status
 | check config files after editing        | `spicealert validate`                          |
 | refresh blocklists now                  | `sudo spicealert update`                       |
 | see past alerts                         | `journalctl -t spicealert`                     |
+| pause my desktop notifications          | `spicealert snooze 2h` (or `30m`, `1d`), end early with `spicealert unsnooze` |
 | trust a program to read watched files   | `spicealert files exclude /usr/bin/rsync` or narrowed: `spicealert files exclude /usr/bin/rsync --path '~/.ssh/id_ed25519'` |
 | stop trusting it                        | `spicealert files unexclude /usr/bin/rsync`    |
 | block a program from files              | `spicealert files block curl-keys --program /usr/bin/curl --watch ssh-keys` (Tetragon only; Falco alerts) |
@@ -119,7 +120,7 @@ Files are read in this order; later ones win:
 1. `/usr/share/spicealert/defaults.toml`: shipped defaults. Don't edit this file.
 2. `/etc/spicealert/spicealert.toml`: your main file.
 3. `/etc/spicealert/conf.d/*.toml`: drop-ins, in name order. `spicealert net exclude` and `spicealert net mode` write `50-local.toml`.
-4. `~/.config/spicealert/spicealert.toml` and `~/.config/spicealert/conf.d/*.toml`: per user. Only `notify`, `net.popup_timeout` and `net.exclude` are allowed here. Your exclusions only apply to programs running as you.
+4. `~/.config/spicealert/spicealert.toml` and `~/.config/spicealert/conf.d/*.toml`: per user. Only `notify`, `snooze_until` (written by `spicealert snooze`), `net.popup_timeout` and `net.exclude` are allowed here. Your exclusions only apply to programs running as you.
 
 Lists add up across files. `"!name"` removes an entry that an earlier file added, and an empty list (`exclude = []`) clears everything set before it.
 
@@ -192,6 +193,8 @@ For Python, Node, Perl, Ruby, PHP and shells, alerts also name the script: `/usr
 ## Notifications
 
 Findings always go to the journal (`journalctl -t spicealert`), and the first five per run go to desktop notifications for `notify_users`.
+
+`spicealert snooze 2h` pauses the desktop notifications for your user, critical ones included. It ends by itself, also after a reboot. Monitoring, blocking, the journal, Apprise and OpenSnitch's own popups carry on, and missed notifications are not shown later.
 
 To also get them on your phone, by email or in chat, install [Apprise](https://github.com/caronc/apprise) (`sudo apt install apprise`, `sudo dnf install apprise` or `sudo pacman -S apprise`) and list the services in `/etc/spicealert/apprise.yml`. Keep that file private, because it holds tokens:
 

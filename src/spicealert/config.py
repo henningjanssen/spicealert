@@ -40,6 +40,7 @@ class Key:
 SCHEMA: dict[str, Key] = {
     "notify": Key(str, user=True, choices=NOTIFY),
     "notify_users": Key(list, user=False),
+    "snooze_until": Key(int, user=True),  # Unix time, written by `spicealert snooze`
     "analyzers": Key(list, user=False),
     "net.mode": Key(str, user=False, choices=MODES),
     "net.popup_timeout": Key(int, user=True),
@@ -133,6 +134,7 @@ class Config:
     sources: list[str] = field(default_factory=list)
     analyzers: list[str] = field(default_factory=list)
     notify: str = "desktop"
+    snooze_until: int = 0
     notify_users: list[str] = field(default_factory=list)
     forward_interfaces: list[str] = field(default_factory=list)
     user_exclude: list[Exclude] = field(default_factory=list)  # user layer, uid-scoped
@@ -447,12 +449,16 @@ def local_dropin(paths: Paths, *, user: bool) -> Path:
     return base / "conf.d" / "50-local.toml"
 
 
+def snooze_dropin() -> Path:
+    return user_config_dir() / "conf.d" / "90-snooze.toml"
+
+
 def edit_dropin(
     path: Path,
     key: str,
     add: Exclude | None = None,
     remove: str | None = None,
-    value: str | None = None,
+    value: str | int | None = None,
 ) -> None:
     """Set a scalar, append a list entry, or remove one by name in a drop-in.
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -348,6 +349,37 @@ def cmd_analyze(paths: Paths) -> int:
 # --- inspection --------------------------------------------------------------------------
 
 
+SNOOZE_UNITS = {"m": 60, "h": 3600, "d": 86400}
+
+
+def _refuse_sudo(what: str) -> None:
+    if os.environ.get("SUDO_USER"):
+        raise CommandError(f"run '{what}' without sudo: it changes your own notifications")
+
+
+def _local_time(stamp: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(stamp))
+
+
+def cmd_snooze(duration: str) -> int:
+    _refuse_sudo("spicealert snooze")
+    m = re.fullmatch(r"([1-9][0-9]{0,3})([mhd])", duration)
+    if not m:
+        raise CommandError(f"'{duration}' is not a duration (e.g. 30m, 2h or 1d)")
+    until = int(time.time()) + int(m[1]) * SNOOZE_UNITS[m[2]]
+    config.edit_dropin(config.snooze_dropin(), "snooze_until", value=until)
+    print(f"desktop notifications paused until {_local_time(until)} (spicealert unsnooze)")
+    print("alerts are still logged: journalctl -t spicealert")
+    return 0
+
+
+def cmd_unsnooze() -> int:
+    _refuse_sudo("spicealert unsnooze")
+    config.snooze_dropin().unlink(missing_ok=True)
+    print("desktop notifications are no longer snoozed")
+    return 0
+
+
 def cmd_status(paths: Paths) -> int:
     cfg, problems = config.load(paths)
     sysd = env.has_systemd()
@@ -370,6 +402,8 @@ def cmd_status(paths: Paths) -> int:
     print(f"trusted:     {', '.join(map(describe_files_entry, cfg.files_exclude)) or '-'}")
     print(f"blocked:     {', '.join(map(describe_files_entry, cfg.files_block)) or '-'}")
     print(f"observe:     {', '.join(cfg.observe_components) or '-'}")
+    snoozed = cfg.snooze_until > time.time()
+    print(f"snoozed:     {f'until {_local_time(cfg.snooze_until)}' if snoozed else '-'}")
     if config.errors(problems):
         print("config:      INVALID (run: spicealert validate)")
     return 0
