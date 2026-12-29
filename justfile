@@ -16,7 +16,7 @@ lint:
     shfmt -d -i 2 -ci {{ sh_files }}
     pymarkdown scan -r README.md AGENTS.md docs
     yamllint -s share/observe etc/observe .github nfpm.yaml lefthook.yml .yamllint.yaml
-    SPICEALERT_ETC=etc SPICEALERT_SHARE=share python -m spicealert validate
+    XDG_CONFIG_HOME=/dev/null SPICEALERT_ETC=etc SPICEALERT_SHARE=share python -m spicealert validate # not your own config
     python -m spicealert validate share/presets
     bash -n src/spicealert/completions/spicealert.bash
     if command -v zsh >/dev/null; then zsh -n src/spicealert/completions/_spicealert; fi
