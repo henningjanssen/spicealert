@@ -236,6 +236,17 @@ jobs:
           timeout 300 sh -c 'until curl -fsS http://127.0.0.1:3000/api/health; do sleep 5; done'
           sudo podman exec spicealert-alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
           sudo podman exec spicealert-vmalert wget -qO- http://127.0.0.1:8880/api/v1/rules | grep -q SpicealertFinding
+      - name: VictoriaLogs accepts every dashboard query
+        run: |
+          for f in share/observe/grafana/dashboards/*.json; do
+            jq -r '.templating.list as $vars | .panels[].targets[]?.expr
+              | reduce $vars[] as $v (.; split("${" + $v.name + ":raw}") | join($v.query))
+              | split("${__from:date:iso}") | join("2026-01-01T00:00:00Z")' "$f" |
+              while IFS= read -r query; do
+                sudo curl -fsS http://127.0.0.1:9428/select/logsql/query --data-urlencode "query=$query" >/dev/null ||
+                  { echo "$f: $query"; exit 1; }
+              done
+          done
       - name: Docker's firewall lets the stack through, also after a restart
         run: |
           test "$(sudo iptables -S DOCKER-USER | grep -c spicealert-observe)" = 2

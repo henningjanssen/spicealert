@@ -109,7 +109,7 @@ spicealert status
 | block a program from files              | `spicealert files block curl-keys --program /usr/bin/curl --watch ssh-keys` (Tetragon only; Falco alerts) |
 | remove a block                          | `spicealert files unblock curl-keys`           |
 | see raw file-access events              | `journalctl -t falco` or `journalctl -t tetragon-events` |
-| turn on the log stack and dashboard     | `spicealert observe enable victorialogs grafana`, off again with `spicealert observe disable …` |
+| turn on the log stack and dashboards    | `spicealert observe enable victorialogs grafana`, off again with `spicealert observe disable …` |
 | see which presets exist                 | `spicealert __complete presets`                |
 
 Shell completion works out of the box for bash, zsh and fish. For other setups use `eval "$(spicealert autocomplete zsh)"`.
@@ -167,7 +167,7 @@ After editing a file, run `spicealert validate`, then `sudo spicealert apply`.
 
 Recent history is in the journal: `journalctl -t spicealert` (findings), `-t falco` or `-t tetragon-events` (file access), `-t opensnitch` (connections), and in the OpenSnitch UI.
 
-For a dashboard, turn on the optional log stack: VictoriaLogs, Grafana and Alertmanager as Podman containers on this machine, each one opt-in.
+For dashboards, turn on the optional log stack: VictoriaLogs, Grafana and Alertmanager as Podman containers on this machine, each one opt-in. They show top programs, destinations, files and parent processes, point out what is new or odd, and let you click through to everything one program did.
 
 ```sh
 sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables

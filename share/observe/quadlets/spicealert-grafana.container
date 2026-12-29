@@ -1,4 +1,4 @@
-# spicealert observe: Grafana with the VictoriaLogs datasource and spicealert's dashboard.
+# spicealert observe: Grafana with the VictoriaLogs datasource and spicealert's dashboards.
 [Unit]
 Description=spicealert: Grafana
 After=spicealert-victorialogs.service

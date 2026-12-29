@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import http.server
+import json
 import os
+import re
 import subprocess
 import threading
 from pathlib import Path
@@ -10,7 +12,7 @@ from typing import Any
 import pytest
 from conftest import REPO, write
 
-from spicealert import cli, commands, config, env, observe
+from spicealert import cli, commands, config, env, journal, observe
 from spicealert.env import Paths
 
 
@@ -207,3 +209,43 @@ def test_shipped_quadlets_reference_existing_files() -> None:
                 if line.startswith("Volume=@SHARE@"):
                     src = line.removeprefix("Volume=@SHARE@/").split(":")[0]
                     assert (REPO / "share" / src).exists(), line
+
+
+def test_shipped_dashboards() -> None:
+    files = sorted((REPO / "share" / "observe" / "grafana" / "dashboards").glob("*.json"))
+    dashboards = [json.loads(f.read_text()) for f in files]
+    uids = [d["uid"] for d in dashboards]
+    assert "spicealert" in uids and len(set(uids)) == len(uids) >= 4
+    parsers: dict[str, set[str]] = {}  # the hidden variables every dashboard repeats
+    for d in dashboards:
+        assert d["tags"] == ["spicealert"]  # the links between dashboards use the tag
+        variables = {v["name"]: v for v in d["templating"]["list"]}
+        for name in ("net", "files"):
+            if name in variables:
+                parsers.setdefault(name, set()).add(variables[name]["query"])
+        ids = [p["id"] for p in d["panels"]]
+        assert len(set(ids)) == len(ids)
+        for p in d["panels"]:
+            for target in p.get("targets", []):
+                assert target["datasource"]["uid"] == "victorialogs"
+                used = set(re.findall(r"\$\{(\w+):raw\}", target["expr"]))
+                assert used <= set(variables), p["title"]
+        for uid, var in re.findall(r"/d/([\w-]+)\?var-(\w+)=", json.dumps(d)):
+            linked = dashboards[uids.index(uid)]["templating"]["list"]
+            assert var in {v["name"] for v in linked}
+    assert {k: len(v) for k, v in parsers.items()} == {"net": 1, "files": 1}
+
+    # The dashboards' regex must read OpenSnitch's lines as journal.parse_csv does.
+    quoted = re.search(r'extract_regexp ("(?:[^"\\]|\\.)*")', next(iter(parsers["net"])))
+    assert quoted
+    for line in (
+        "10.0.0.2,1,1.1.1.1,example.org,443,tcp,42,1000,/usr/bin/curl,[curl a,b],/home/me,allow,r",
+        "10.0.0.2,1,1.1.1.1,,53,udp6,0,4294967295,,[],,deny,",
+        "10.0.0.2,1,1.1.1.1,,53,udp,1,0,/opt/a,b,[b x],y [z]],/tmp/c,d,<nil>,<nil>",
+    ):
+        event = journal.parse_csv(line)
+        match = re.search(json.loads(quoted[1]), line)
+        assert event and match
+        got = match.groupdict()
+        for key in ("dst_ip", "dst_host", "dst_port", "pid", "uid", "process", "args", "cwd"):
+            assert got[key] == str(event[key]), (line, key)

@@ -19,7 +19,7 @@ The journal and OpenSnitch's UI show recent history, but there is no single view
 ## Consequences
 
 - Nothing runs unless asked. With all components, expect about 300–500 MB of RAM.
-- The dashboard is the same for both file engines and shows network events too.
+- The dashboards are the same for both file engines and show network events too. They parse the raw log lines in LogsQL at query time, so nothing has to be stored twice.
 - The whole journal is copied, not only spicealert's events. That's what makes it a general log view, and why access is restricted.
 - With Docker, the stack's containers can also reach Docker's networks, because `DOCKER-USER` comes before Docker's own isolation rules.
 - Root processes on the host can read VictoriaLogs. Access for non-root users would need an authenticating proxy; that's not built.

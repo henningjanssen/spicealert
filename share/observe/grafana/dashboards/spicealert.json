@@ -1,6 +1,7 @@
 {
   "uid": "spicealert",
-  "title": "spicealert",
+  "title": "spicealert: Overview",
+  "description": "Start here: what was found, and what is new or odd.",
   "tags": [
     "spicealert"
   ],
@@ -9,11 +10,50 @@
     "from": "now-24h",
     "to": "now"
   },
-  "refresh": "1m",
+  "refresh": "5m",
+  "graphTooltip": 1,
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "spicealert",
+      "tags": [
+        "spicealert"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "net",
+        "type": "constant",
+        "hide": 2,
+        "query": "SYSLOG_IDENTIFIER:=opensnitch | extract_regexp \"(?s)^(?P<src_ip>[^,]*),(?P<src_port>\\\\d+),(?P<dst_ip>[^,]*),(?P<dst_host>[^,]*),(?P<dst_port>\\\\d+),(?P<proto>[^,]*),(?P<pid>\\\\d+),(?P<uid>\\\\d+),(?P<process>.*?),\\\\[(?P<args>.*)\\\\],(?P<cwd>.*),(?P<action>allow|deny|reject|<nil>),(?P<rule>[^,]*)$\" | filter dst_port:* | format if (process:\"\") \"unknown (kernel or VM)\" as process | format if (action:=\"<nil>\") \"default\" as action | coalesce(dst_host, dst_ip) as target",
+        "skipUrlSync": true,
+        "current": {
+          "text": "SYSLOG_IDENTIFIER:=opensnitch | extract_regexp \"(?s)^(?P<src_ip>[^,]*),(?P<src_port>\\\\d+),(?P<dst_ip>[^,]*),(?P<dst_host>[^,]*),(?P<dst_port>\\\\d+),(?P<proto>[^,]*),(?P<pid>\\\\d+),(?P<uid>\\\\d+),(?P<process>.*?),\\\\[(?P<args>.*)\\\\],(?P<cwd>.*),(?P<action>allow|deny|reject|<nil>),(?P<rule>[^,]*)$\" | filter dst_port:* | format if (process:\"\") \"unknown (kernel or VM)\" as process | format if (action:=\"<nil>\") \"default\" as action | coalesce(dst_host, dst_ip) as target",
+          "value": "SYSLOG_IDENTIFIER:=opensnitch | extract_regexp \"(?s)^(?P<src_ip>[^,]*),(?P<src_port>\\\\d+),(?P<dst_ip>[^,]*),(?P<dst_host>[^,]*),(?P<dst_port>\\\\d+),(?P<proto>[^,]*),(?P<pid>\\\\d+),(?P<uid>\\\\d+),(?P<process>.*?),\\\\[(?P<args>.*)\\\\],(?P<cwd>.*),(?P<action>allow|deny|reject|<nil>),(?P<rule>[^,]*)$\" | filter dst_port:* | format if (process:\"\") \"unknown (kernel or VM)\" as process | format if (action:=\"<nil>\") \"default\" as action | coalesce(dst_host, dst_ip) as target"
+        }
+      },
+      {
+        "name": "files",
+        "type": "constant",
+        "hide": 2,
+        "query": "SYSLOG_IDENTIFIER:in(falco, tetragon-events) | unpack_json fields (\"rule\", \"priority\", \"output\", \"output_fields.fd.name\", \"output_fields.proc.exepath\", \"output_fields.proc.name\", \"output_fields.proc.cmdline\", \"output_fields.proc.pid\", \"output_fields.user.uid\", \"output_fields.container.name\", \"output_fields.proc.pname\", \"output_fields.proc.aname[2]\", \"output_fields.proc.aname[3]\", \"output_fields.proc.aname[4]\", \"output_fields.proc.aexepath[1]\", \"output_fields.proc.aexepath[2]\", \"output_fields.proc.aexepath[3]\", \"output_fields.proc.aexepath[4]\", \"process_kprobe.process.binary\", \"process_kprobe.process.arguments\", \"process_kprobe.process.pid\", \"process_kprobe.process.uid\", \"process_kprobe.parent.binary\", \"process_kprobe.args\", \"process_kprobe.tags\", \"process_kprobe.policy_name\") | coalesce(\"rule\", \"process_kprobe.policy_name\") as rule | filter rule:* | extract_regexp \"\\\"path\\\":\\\"(?P<tetragon_path>[^\\\"]*)\\\"\" from \"process_kprobe.args\" | extract_regexp \"\\\"(?P<tetragon_severity>info|warning|critical)\\\"\" from \"process_kprobe.tags\" | coalesce(\"output_fields.fd.name\", \"tetragon_path\") as path | coalesce(\"output_fields.proc.exepath\", \"output_fields.proc.name\", \"process_kprobe.process.binary\") as process | coalesce(\"output_fields.proc.cmdline\", \"process_kprobe.process.arguments\") as args | coalesce(\"output_fields.proc.pid\", \"process_kprobe.process.pid\") as pid | coalesce(\"output_fields.user.uid\", \"process_kprobe.process.uid\") as uid | coalesce(\"output_fields.proc.aexepath[1]\", \"output_fields.proc.pname\", \"process_kprobe.parent.binary\") as parent | coalesce(\"output_fields.proc.aexepath[2]\", \"output_fields.proc.aname[2]\") as parent2 | coalesce(\"output_fields.proc.aexepath[3]\", \"output_fields.proc.aname[3]\") as parent3 | coalesce(\"output_fields.proc.aexepath[4]\", \"output_fields.proc.aname[4]\") as parent4 | format \"<parent> ← <parent2> ← <parent3> ← <parent4>\" as parents | replace_regexp (\"( ← )+$\", \"\") at parents | format if (priority:in(Emergency, Alert, Critical)) \"critical\" as severity | format if (priority:in(Error, Warning)) \"warning\" as severity | format if (tetragon_severity:*) \"<tetragon_severity>\" as severity | format if (severity:\"\") \"info\" as severity",
+        "skipUrlSync": true,
+        "current": {
+          "text": "SYSLOG_IDENTIFIER:in(falco, tetragon-events) | unpack_json fields (\"rule\", \"priority\", \"output\", \"output_fields.fd.name\", \"output_fields.proc.exepath\", \"output_fields.proc.name\", \"output_fields.proc.cmdline\", \"output_fields.proc.pid\", \"output_fields.user.uid\", \"output_fields.container.name\", \"output_fields.proc.pname\", \"output_fields.proc.aname[2]\", \"output_fields.proc.aname[3]\", \"output_fields.proc.aname[4]\", \"output_fields.proc.aexepath[1]\", \"output_fields.proc.aexepath[2]\", \"output_fields.proc.aexepath[3]\", \"output_fields.proc.aexepath[4]\", \"process_kprobe.process.binary\", \"process_kprobe.process.arguments\", \"process_kprobe.process.pid\", \"process_kprobe.process.uid\", \"process_kprobe.parent.binary\", \"process_kprobe.args\", \"process_kprobe.tags\", \"process_kprobe.policy_name\") | coalesce(\"rule\", \"process_kprobe.policy_name\") as rule | filter rule:* | extract_regexp \"\\\"path\\\":\\\"(?P<tetragon_path>[^\\\"]*)\\\"\" from \"process_kprobe.args\" | extract_regexp \"\\\"(?P<tetragon_severity>info|warning|critical)\\\"\" from \"process_kprobe.tags\" | coalesce(\"output_fields.fd.name\", \"tetragon_path\") as path | coalesce(\"output_fields.proc.exepath\", \"output_fields.proc.name\", \"process_kprobe.process.binary\") as process | coalesce(\"output_fields.proc.cmdline\", \"process_kprobe.process.arguments\") as args | coalesce(\"output_fields.proc.pid\", \"process_kprobe.process.pid\") as pid | coalesce(\"output_fields.user.uid\", \"process_kprobe.process.uid\") as uid | coalesce(\"output_fields.proc.aexepath[1]\", \"output_fields.proc.pname\", \"process_kprobe.parent.binary\") as parent | coalesce(\"output_fields.proc.aexepath[2]\", \"output_fields.proc.aname[2]\") as parent2 | coalesce(\"output_fields.proc.aexepath[3]\", \"output_fields.proc.aname[3]\") as parent3 | coalesce(\"output_fields.proc.aexepath[4]\", \"output_fields.proc.aname[4]\") as parent4 | format \"<parent> ← <parent2> ← <parent3> ← <parent4>\" as parents | replace_regexp (\"( ← )+$\", \"\") at parents | format if (priority:in(Emergency, Alert, Critical)) \"critical\" as severity | format if (priority:in(Error, Warning)) \"warning\" as severity | format if (tetragon_severity:*) \"<tetragon_severity>\" as severity | format if (severity:\"\") \"info\" as severity",
+          "value": "SYSLOG_IDENTIFIER:in(falco, tetragon-events) | unpack_json fields (\"rule\", \"priority\", \"output\", \"output_fields.fd.name\", \"output_fields.proc.exepath\", \"output_fields.proc.name\", \"output_fields.proc.cmdline\", \"output_fields.proc.pid\", \"output_fields.user.uid\", \"output_fields.container.name\", \"output_fields.proc.pname\", \"output_fields.proc.aname[2]\", \"output_fields.proc.aname[3]\", \"output_fields.proc.aname[4]\", \"output_fields.proc.aexepath[1]\", \"output_fields.proc.aexepath[2]\", \"output_fields.proc.aexepath[3]\", \"output_fields.proc.aexepath[4]\", \"process_kprobe.process.binary\", \"process_kprobe.process.arguments\", \"process_kprobe.process.pid\", \"process_kprobe.process.uid\", \"process_kprobe.parent.binary\", \"process_kprobe.args\", \"process_kprobe.tags\", \"process_kprobe.policy_name\") | coalesce(\"rule\", \"process_kprobe.policy_name\") as rule | filter rule:* | extract_regexp \"\\\"path\\\":\\\"(?P<tetragon_path>[^\\\"]*)\\\"\" from \"process_kprobe.args\" | extract_regexp \"\\\"(?P<tetragon_severity>info|warning|critical)\\\"\" from \"process_kprobe.tags\" | coalesce(\"output_fields.fd.name\", \"tetragon_path\") as path | coalesce(\"output_fields.proc.exepath\", \"output_fields.proc.name\", \"process_kprobe.process.binary\") as process | coalesce(\"output_fields.proc.cmdline\", \"process_kprobe.process.arguments\") as args | coalesce(\"output_fields.proc.pid\", \"process_kprobe.process.pid\") as pid | coalesce(\"output_fields.user.uid\", \"process_kprobe.process.uid\") as uid | coalesce(\"output_fields.proc.aexepath[1]\", \"output_fields.proc.pname\", \"process_kprobe.parent.binary\") as parent | coalesce(\"output_fields.proc.aexepath[2]\", \"output_fields.proc.aname[2]\") as parent2 | coalesce(\"output_fields.proc.aexepath[3]\", \"output_fields.proc.aname[3]\") as parent3 | coalesce(\"output_fields.proc.aexepath[4]\", \"output_fields.proc.aname[4]\") as parent4 | format \"<parent> ← <parent2> ← <parent3> ← <parent4>\" as parents | replace_regexp (\"( ← )+$\", \"\") at parents | format if (priority:in(Emergency, Alert, Critical)) \"critical\" as severity | format if (priority:in(Error, Warning)) \"warning\" as severity | format if (tetragon_severity:*) \"<tetragon_severity>\" as severity | format if (severity:\"\") \"info\" as severity"
+        }
+      }
+    ]
+  },
   "panels": [
     {
-      "type": "logs",
-      "title": "Findings",
+      "type": "stat",
+      "title": "Critical findings",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
@@ -21,13 +61,8 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 24,
-        "h": 10
-      },
-      "options": {
-        "showTime": true,
-        "wrapLogMessage": true,
-        "sortOrder": "Descending"
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
@@ -36,27 +71,334 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "SYSLOG_IDENTIFIER:=spicealert"
+          "editorMode": "code",
+          "queryType": "stats",
+          "expr": "SYSLOG_IDENTIFIER:=spicealert PRIORITY:=2 | stats count() n"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "decimals": 0,
+          "displayName": "Critical findings",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 1
     },
     {
-      "type": "logs",
-      "title": "File access (Falco, Tetragon)",
+      "type": "stat",
+      "title": "Warnings",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "stats",
+          "expr": "SYSLOG_IDENTIFIER:=spicealert PRIORITY:=4 | stats count() n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "decimals": 0,
+          "displayName": "Warnings",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Blocked connections",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "stats",
+          "expr": "${net:raw} | filter action:in(deny, reject) | stats count() n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "decimals": 0,
+          "displayName": "Blocked connections",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Falco and Tetragon alerts",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "stats",
+          "expr": "${files:raw} | stats count() n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "decimals": 0,
+          "displayName": "Falco and Tetragon alerts",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 4
+    },
+    {
+      "type": "stat",
+      "title": "Programs on the network",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "stats",
+          "expr": "${net:raw} | stats count_uniq(process) n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "decimals": 0,
+          "displayName": "Programs on the network",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 5
+    },
+    {
+      "type": "stat",
+      "title": "Destinations",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "stats",
+          "expr": "${net:raw} | stats count_uniq(target) n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "decimals": 0,
+          "displayName": "Destinations",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "Findings",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
       },
       "gridPos": {
         "x": 0,
-        "y": 10,
-        "w": 24,
-        "h": 10
-      },
-      "options": {
-        "showTime": true,
-        "wrapLogMessage": true,
-        "sortOrder": "Descending"
+        "y": 4,
+        "w": 8,
+        "h": 8
       },
       "targets": [
         {
@@ -65,27 +407,490 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "SYSLOG_IDENTIFIER:in(falco, tetragon-events)"
+          "editorMode": "code",
+          "queryType": "statsRange",
+          "expr": "SYSLOG_IDENTIFIER:=spicealert PRIORITY:in(2, 4) | format if (PRIORITY:=2) \"critical\" as severity | format if (PRIORITY:=4) \"warning\" as severity | stats by (severity) count() n",
+          "legendFormat": "{{severity}}",
+          "step": "$__interval"
         }
-      ]
+      ],
+      "interval": "1m",
+      "maxDataPoints": 100,
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 40,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warning"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deny"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reject"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "allow"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "default"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7
     },
     {
-      "type": "logs",
-      "title": "Network connections (OpenSnitch)",
+      "type": "timeseries",
+      "title": "Connections",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "statsRange",
+          "expr": "${net:raw} | stats by (action) count() n",
+          "legendFormat": "{{action}}",
+          "step": "$__interval"
+        }
+      ],
+      "interval": "1m",
+      "maxDataPoints": 100,
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warning"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deny"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reject"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "allow"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "default"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 8
+    },
+    {
+      "type": "timeseries",
+      "title": "Falco and Tetragon alerts",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "statsRange",
+          "expr": "${files:raw} | stats by (severity) count() n",
+          "legendFormat": "{{severity}}",
+          "step": "$__interval"
+        }
+      ],
+      "interval": "1m",
+      "maxDataPoints": 100,
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 40,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warning"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deny"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reject"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "allow"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "default"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 9
+    },
+    {
+      "type": "table",
+      "title": "Findings, grouped",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 12,
         "w": 24,
-        "h": 10
-      },
-      "options": {
-        "showTime": true,
-        "wrapLogMessage": true,
-        "sortOrder": "Descending"
+        "h": 9
       },
       "targets": [
         {
@@ -94,9 +899,744 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "SYSLOG_IDENTIFIER:=opensnitch"
+          "editorMode": "code",
+          "queryType": "instant",
+          "expr": "SYSLOG_IDENTIFIER:=spicealert PRIORITY:in(2, 4) | format if (PRIORITY:=2) \"critical\" as severity | format if (PRIORITY:=4) \"warning\" as severity | stats by (severity, _msg) max(_time) last, count() n | sort by (last desc) | limit 100 | rename _msg as msg | fields last, severity, n, msg",
+          "maxLines": 1000
         }
-      ]
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "n",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "last",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "last": 0,
+              "severity": 1,
+              "n": 2,
+              "msg": 3
+            },
+            "renameByName": {
+              "last": "Last seen",
+              "severity": "Severity",
+              "n": "Count",
+              "msg": "Message"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last seen"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              },
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "color": "red"
+                      },
+                      "warning": {
+                        "color": "orange"
+                      },
+                      "info": {
+                        "color": "blue"
+                      },
+                      "deny": {
+                        "color": "red"
+                      },
+                      "reject": {
+                        "color": "dark-red"
+                      },
+                      "allow": {
+                        "color": "blue"
+                      },
+                      "default": {
+                        "color": "purple"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Count"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 10
+    },
+    {
+      "type": "row",
+      "title": "Worth a look",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 1
+      },
+      "id": 11
+    },
+    {
+      "type": "table",
+      "title": "New programs on the network",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "instant",
+          "expr": "options(ignore_global_time_filter=true) _time:30d ${net:raw} | stats by (process) min(_time) first, count_uniq(target) targets, count() connections | filter first:>=\"${__from:date:iso}\" | sort by (first desc) | limit 50 | fields first, process, targets, connections",
+          "maxLines": 1000
+        }
+      ],
+      "description": "Programs whose first connection in the last 30 days falls into the selected time range. Right after installing, everything is new.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "targets",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "connections",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "first",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "first": 0,
+              "process": 1,
+              "targets": 2,
+              "connections": 3
+            },
+            "renameByName": {
+              "first": "First seen",
+              "process": "Program",
+              "targets": "Destinations",
+              "connections": "Connections"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "First seen"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              },
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Program"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate",
+                    "url": "/d/spicealert-investigate?var-program=${__value.raw:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Destinations"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Connections"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 12
+    },
+    {
+      "type": "table",
+      "title": "Connections from unusual places",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "instant",
+          "expr": "${net:raw} | filter (process:~\"^(/tmp|/var/tmp|/dev/shm|/run/user|/home/[^/]+/(\\\\.cache|Downloads))/|/\\\\.[^/]+$|memfd:| \\\\(deleted\\\\)$\" or (process:~\"/(sh|bash|dash|zsh|fish|ksh|node|php|lua|python[\\\\d.]*|perl[\\\\d.]*|ruby[\\\\d.]*)$\" args:~\"^\\\\S+ (/tmp|/var/tmp|/dev/shm)/\")) | stats by (process, args, target) max(_time) last, count() connections | sort by (last desc) | limit 50 | fields last, process, args, target, connections",
+          "maxLines": 1000
+        }
+      ],
+      "description": "Programs, or scripts run by an interpreter, in temporary, cache, download or hidden locations, or deleted from disk while running. Malware often starts there; so do build tools and installers.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "connections",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "last",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "last": 0,
+              "process": 1,
+              "args": 2,
+              "target": 3,
+              "connections": 4
+            },
+            "renameByName": {
+              "last": "Last seen",
+              "process": "Program",
+              "args": "Command line",
+              "target": "Destination",
+              "connections": "Connections"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last seen"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              },
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Program"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate",
+                    "url": "/d/spicealert-investigate?var-program=${__value.raw:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Destination"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate",
+                    "url": "/d/spicealert-investigate?var-target=${__value.raw:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Connections"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 13
+    },
+    {
+      "type": "table",
+      "title": "Connections by processes that read watched files",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "instant",
+          "expr": "${net:raw} | filter pid:in(${files:raw} | filter path:* pid:* | fields pid) | stats by (process, pid, target, dst_port, action) max(_time) last, count() connections | sort by (last desc) | limit 100 | fields last, process, pid, target, dst_port, action, connections",
+          "maxLines": 1000
+        }
+      ],
+      "description": "Matched by PID within the selected time range: a stolen secret has to leave the machine. PIDs get reused, so check the times. Alerts of Falco's own rules carry no PID and can't be matched.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "connections",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "last",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "last": 0,
+              "process": 1,
+              "pid": 2,
+              "target": 3,
+              "dst_port": 4,
+              "action": 5,
+              "connections": 6
+            },
+            "renameByName": {
+              "last": "Last seen",
+              "process": "Program",
+              "pid": "PID",
+              "target": "Destination",
+              "dst_port": "Port",
+              "action": "Action",
+              "connections": "Connections"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last seen"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              },
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Program"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate",
+                    "url": "/d/spicealert-investigate?var-program=${__value.raw:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate",
+                    "url": "/d/spicealert-investigate?var-pid=${__value.raw:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Destination"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate",
+                    "url": "/d/spicealert-investigate?var-target=${__value.raw:percentencode}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Action"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "color": "red"
+                      },
+                      "warning": {
+                        "color": "orange"
+                      },
+                      "info": {
+                        "color": "blue"
+                      },
+                      "deny": {
+                        "color": "red"
+                      },
+                      "reject": {
+                        "color": "dark-red"
+                      },
+                      "allow": {
+                        "color": "blue"
+                      },
+                      "default": {
+                        "color": "purple"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Connections"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 14
+    },
+    {
+      "type": "row",
+      "title": "Log",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 1
+      },
+      "id": 15
+    },
+    {
+      "type": "logs",
+      "title": "spicealert's log",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "editorMode": "code",
+          "queryType": "instant",
+          "expr": "SYSLOG_IDENTIFIER:=spicealert",
+          "maxLines": 500
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "id": 16
     }
   ]
 }

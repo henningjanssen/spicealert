@@ -53,6 +53,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 - **Add a source or analyzer:** read [docs/plugins.md](docs/plugins.md). Put it in `share/plugins/<kind>/`, make it executable, and add a test.
 - **Add a watch or readers preset:** add `share/presets/{watch,readers}/<name>.toml` (format in [docs/files.md](docs/files.md)); `tests/test_watch.py` checks every shipped preset. Program paths must be the resolved executable, on Ubuntu, Fedora and Arch (on the last two `/usr/sbin` is a symlink to `/usr/bin`).
 - **Bump a container image:** change the tag and digest in `share/observe/quadlets/*.container` (Renovate does this). `tests/test_observe.py` insists on a digest.
+- **Change a dashboard:** edit it in Grafana (save a copy), export the JSON to `share/observe/grafana/dashboards/` and keep its `uid`. The hidden variables `net` and `files` turn log lines into fields; they are the same in every dashboard, and `net` mirrors `journal.parse_csv` (`tests/test_observe.py` checks both).
 - **Bump Tetragon:** change `install.TETRAGON_VERSION` and paste the output of `just tetragon-digests <version>` into `TETRAGON_SHA256`. The smoke job installs it for real.
 - **Measure performance:** `just bench [stage...]` (needs KVM, qemu and xorriso; stages in `bench/guest.py`). Shipped analyzers are picked up automatically. Update the README's numbers from a full run.
 - **Change OpenSnitch interaction:** check the 1.6 sources first. The formats in `rules.py`, `journal.py` and `opensnitch.py` cite the upstream files they mirror.
