@@ -25,6 +25,6 @@ Two harmless reads raise alerts on every Ubuntu desktop. Installing packages run
 
 ## Update 2026-12-29
 
-The list now also has GDM reading `/etc/pam.d/`, `adduser` reading `/etc/shadow` when a dpkg maintainer script started it, and Lynis: `cat` and `grep` reading the password and PAM files for it, and clearing its own two logs. Trusting `perl`, `cat` or `grep` in `files.exclude` would hide far more.
+The list now also has GDM reading `/etc/pam.d/`, `adduser` reading `/etc/shadow` when a dpkg maintainer script started it, and Lynis: `cat` and `grep` reading the password and PAM files for it, and clearing its own two logs. `systemd-sysusers` reading `/etc/shadow` is dropped for Falco's own rule only, because `files.exclude` (the `login` preset) already decides about spicealert's. Trusting `perl`, `cat` or `grep` in `files.exclude` would hide far more.
 
 Falco's own rules give only the parent's process name, which a program can choose. A root process with a parent called `lynis` can therefore hide these reads from Falco's own rule, but `spicealert-shadow` still reports `/etc/shadow` unless the parent is `/usr/sbin/lynis`.

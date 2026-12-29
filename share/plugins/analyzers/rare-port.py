@@ -11,7 +11,7 @@ import os
 import sys
 from pathlib import Path
 
-COMMON = {22, 53, 67, 80, 123, 443, 465, 547, 587, 853, 993, 995, 4460, 5228, 8080, 8443}
+COMMON = {22, 53, 67, 68, 80, 123, 443, 465, 547, 587, 631, 853, 993, 995, 4460, 5228, 8080, 8443}
 state = Path(os.environ["SPICEALERT_STATE_DIR"]) / "seen.json"
 seen: set[str] = set(json.loads(state.read_text())) if state.exists() else set()
 

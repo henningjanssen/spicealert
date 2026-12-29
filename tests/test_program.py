@@ -89,6 +89,9 @@ LYNIS_LOG = {
         (PKEXEC | {"path": "/etc/shadow"}, False),
         (PKEXEC | {"rule": "spicealert-pam"}, False),  # the user watches it on purpose
         (PKEXEC | {"process": "/usr/libexec/gdm-session-worker"}, True),
+        (PKEXEC | {"process": "/usr/bin/systemd-sysusers", "path": "/etc/shadow"}, True),
+        (PKEXEC | {"process": "/usr/bin/systemd-sysusers", "path": "/etc/sudoers"}, False),
+        (DEBCONF | {"process": "/usr/bin/systemd-sysusers"}, False),  # not trusted by config
         (ADDUSER, True),
         (ADDUSER | {"parents": ["/usr/bin/bash"]}, False),
         (ADDUSER | {"parents": []}, False),

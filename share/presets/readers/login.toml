@@ -30,6 +30,7 @@ programs = [
   "/usr/lib/systemd/systemd-homed",
   "/usr/lib/systemd/systemd-userwork",
   "/usr/bin/systemd-sysusers",
+  "/usr/libexec/accounts-daemon",
   # Fedora and Arch (where /usr/sbin is a symlink to /usr/bin)
   "/usr/bin/chpasswd",
   "/usr/bin/unix_chkpwd",
@@ -50,4 +51,5 @@ programs = [
   "/usr/lib/ssh/sshd-session",
   "/usr/lib/ssh/sshd-auth",
   "/usr/lib/gdm-session-worker",
+  "/usr/lib/accounts-daemon",
 ]

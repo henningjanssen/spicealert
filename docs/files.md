@@ -126,6 +126,7 @@ See [plugins.md](plugins.md#analyzers). File events have `"kind": "file"`.
 `analyze` drops a few accesses that are normal on Ubuntu and that the engines can't exclude ([ADR 0020](adr/0020-drop-routine-file-events.md)). The raw events stay in `journalctl -t falco` or `-t tetragon-events`, and hits of your own `files.block` entries are always reported.
 
 - `/etc/shadow`, read by debconf's Perl scripts (`dpkg-preconfigure`, `dpkg-reconfigure`, `/usr/share/debconf/frontend`) while packages are installed, and by `adduser` when a package's install script starts it. Any other Perl script is still reported, and so is `adduser` started by anything else.
+- `/etc/shadow`, read by `systemd-sysusers` when a package creates its system users. Only Falco's own rule is dropped; the `login` preset covers spicealert's.
 - `/etc/pam.d/`, read by `pkexec` or by GDM when you log in or unlock. Only Falco's own rules report this.
 - `/etc/shadow`, `/etc/pam.conf` and `/etc/pam.d/`, read by `cat` or `grep` for a [Lynis](https://cisofy.com/lynis/) audit, and Lynis clearing its own `/var/log/lynis.log` and `/var/log/lynis-report.dat`. Falco's own rules name the parent process without its path, so there any parent called `lynis` counts; the `shadow` watch preset checks the path.
 

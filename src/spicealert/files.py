@@ -25,6 +25,7 @@ PAM_READERS = (
     "/usr/libexec/gdm-session-worker",
     "/usr/lib/gdm-session-worker",  # Arch
 )
+SYSUSERS = "/usr/bin/systemd-sysusers"
 PACKAGE_SCRIPTS = ("/usr/bin/dash /var/lib/dpkg/info/", "/usr/bin/bash /var/lib/dpkg/info/")
 LYNIS = "/usr/sbin/lynis"
 LYNIS_LOGS = ("/var/log/lynis.log", "/var/log/lynis-report.dat")
@@ -93,6 +94,8 @@ def is_routine(event: dict[str, Any]) -> bool:
     falco_rule = not event["rule"].startswith("spicealert-")
     if process in PAM_READERS:  # Falco's own rule; PAM reads its config
         return falco_rule and path.startswith("/etc/pam.d/")
+    if process == SYSUSERS:  # the login preset trusts it, but Falco's own rule doesn't
+        return falco_rule and path == "/etc/shadow"
     if process == "/usr/bin/perl" and path == "/etc/shadow":
         adduser = args[:2] == ["-T", "/usr/sbin/adduser"] and parent.startswith(PACKAGE_SCRIPTS)
         return adduser or args[:1] in DEBCONF_SCRIPTS
