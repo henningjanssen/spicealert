@@ -160,6 +160,23 @@ def test_secret_then_connect_analyzer(tmp_path: Path) -> None:
     assert "connected to evil.example.com as /usr/bin/curl, started by" in out
 
 
+def test_secret_then_connect_groups_files(tmp_path: Path) -> None:
+    script = "secret-then-connect.py"
+    now = int(time.time())
+    base = {"time": now, "pid": 42, "uid": 1000, "process": "/usr/bin/node"}
+    file = {**base, "kind": "file", "access": "read", "rule": "spicealert-ssh-keys"}
+    reads = [{**file, "path": f"/k{i}"} for i in range(300)]
+    conns = [{**EVENT, **base, "action": "allow", "dst_host": f"h{i}.example"} for i in range(50)]
+    out = _analyzer(script, [*reads, *reads, *conns, *conns], tmp_path).splitlines()
+    assert len(out) == 50  # one per destination, not one per file and destination
+    assert "read /k0 and 299 more and then connected to h0.example" in out[0]
+    # later that day: known files stay quiet, a new one is reported by name
+    assert _analyzer(script, [*reads, *conns], tmp_path) == ""
+    out = _analyzer(script, [{**file, "path": "/new"}, conns[0]], tmp_path).splitlines()
+    assert len(out) == 50  # the other connections were only moments ago, so they match too
+    assert all("read /new and then connected to" in line for line in out)
+
+
 @pytest.mark.parametrize(
     ("read", "conn"),
     [

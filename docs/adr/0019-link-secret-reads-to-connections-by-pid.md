@@ -17,6 +17,7 @@ The analyzer `secret-then-connect` reports a `critical` finding when the process
 - A secret passed to another process (`cat key | curl ...`) is not linked; OpenSnitch's events have no parent pid. The read itself is still reported by `file-access`.
 - A connection that was already open more than a few seconds before the read is not linked.
 - It reports after the fact and blocks nothing.
+- Files that go to the same destination in one run share a finding, so a program that reads hundreds of files and contacts hundreds of hosts gives one finding per host, not one per pair. Every pair is still remembered: a file that wasn't reported for that host yet is reported later the same day.
 
 ## Alternatives considered
 

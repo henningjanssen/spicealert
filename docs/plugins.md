@@ -82,7 +82,7 @@ Shipped analyzers:
 |------|---------|
 | `blocklist-hits` (on by default) | connections denied by a blocklist |
 | `file-access` (on by default) | watched files read by untrusted programs, once per program, file, origin (parent processes) and day |
-| `secret-then-connect` | a process that read a watched file and then opened a connection, once per program, file, destination, origin and day |
+| `secret-then-connect` | a process that read a watched file and then opened a connection, once per program, file, destination, origin and day; files for the same destination share one finding, which names the first and counts the rest |
 | `rare-port` | allowed connections to uncommon ports, once per program and port; not loopback or multicast |
 | `new-country` | a program contacting a country it hasn't contacted before (needs `geoip-bin`) |
 
