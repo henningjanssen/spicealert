@@ -1,12 +1,12 @@
-# Install hooks: uv run lefthook install
+# Install hooks: lefthook install. `mise exec`, because an IDE may run hooks without mise activated.
 pre-commit:
   commands:
     lint:
-      run: uv run just lint
+      run: mise exec -- just lint
 pre-push:
   commands:
     test:
-      run: uv run just test
+      run: mise exec -- just test
 commit-msg:
   commands:
     conventional-commits:

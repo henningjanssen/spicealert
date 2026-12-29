@@ -1,5 +1,5 @@
 #!/bin/sh
-# Benchmark spicealert and its engines in a throwaway Ubuntu VM: `uv run just bench [stage...]`.
+# Benchmark spicealert and its engines in a throwaway Ubuntu VM: `just bench [stage...]`.
 # Needs qemu-system-x86_64, KVM access, xorriso, about 3 GB of free memory and 10 GB in /var/tmp.
 # Nothing is installed on this machine; the VM is deleted afterwards. The Ubuntu image
 # stays in ~/.cache/spicealert-bench.

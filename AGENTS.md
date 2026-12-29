@@ -53,17 +53,18 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 - **Add a source or analyzer:** read [docs/plugins.md](docs/plugins.md). Put it in `share/plugins/<kind>/`, make it executable, and add a test.
 - **Add a watch or readers preset:** add `share/presets/{watch,readers}/<name>.toml` (format in [docs/files.md](docs/files.md)); `tests/test_watch.py` checks every shipped preset. Program paths must be the resolved executable.
 - **Bump a container image:** change the tag and digest in `share/observe/quadlets/*.container` (Renovate does this). `tests/test_observe.py` insists on a digest.
-- **Bump Tetragon:** change `install.TETRAGON_VERSION` and paste the output of `uv run just tetragon-digests <version>` into `TETRAGON_SHA256`. The smoke job installs it for real.
-- **Measure performance:** `mise exec -- uv run just bench [stage...]` (needs KVM, qemu and xorriso; stages in `bench/guest.py`). Shipped analyzers are picked up automatically. Update the README's numbers from a full run.
+- **Bump Tetragon:** change `install.TETRAGON_VERSION` and paste the output of `just tetragon-digests <version>` into `TETRAGON_SHA256`. The smoke job installs it for real.
+- **Measure performance:** `just bench [stage...]` (needs KVM, qemu and xorriso; stages in `bench/guest.py`). Shipped analyzers are picked up automatically. Update the README's numbers from a full run.
 - **Change OpenSnitch interaction:** check the 1.6 sources first. The formats in `rules.py`, `journal.py` and `opensnitch.py` cite the upstream files they mirror.
 
 ## Workflow
 
 ```sh
-mise install && uv sync && uv run lefthook install
-uv run just check        # must pass before every commit
-uv run just fmt          # formatters
-mise exec -- uv run just package
+mise install && uv sync
+lefthook install
+just check               # must pass before every commit
+just fmt                 # formatters
+just package
 ```
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(rules): …`, `fix: …`, `docs: …`); the commit-msg hook checks this.

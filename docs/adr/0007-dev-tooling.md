@@ -1,6 +1,6 @@
 # 0007: Dev tooling: uv first, mise for the rest, just, lefthook
 
-- Status: accepted
+- Status: accepted (just and lefthook moved to mise by 0021)
 - Date: 2026-11-22
 
 ## Context

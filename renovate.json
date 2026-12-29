@@ -28,7 +28,7 @@
     {
       "description": "Tetragon: the PR must also update TETRAGON_SHA256 (just tetragon-digests)",
       "matchDepNames": ["cilium/tetragon"],
-      "prBodyNotes": ["Run `uv run just tetragon-digests {{newVersion}}` and paste the output into `TETRAGON_SHA256` in `src/spicealert/install.py`, or the smoke test fails."]
+      "prBodyNotes": ["Run `just tetragon-digests {{newVersion}}` and paste the output into `TETRAGON_SHA256` in `src/spicealert/install.py`, or the smoke test fails."]
     }
   ],
   "customManagers": [

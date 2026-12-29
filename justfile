@@ -1,5 +1,5 @@
-# Run via `uv run just <recipe>` (just itself is a pinned dev dependency).
-set shell := ["bash", "-euo", "pipefail", "-c"]
+# Recipes run inside `uv run`, so the pinned dev tools are on the PATH.
+set shell := ["uv", "run", "bash", "-euo", "pipefail", "-c"]
 
 sh_files := "packaging/postinst packaging/prerm packaging/postrm share/plugins/sources/*.sh src/spicealert/completions/spicealert.bash bench/run.sh"
 

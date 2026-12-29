@@ -244,7 +244,7 @@ What programs notice:
 - **Every new connection is logged.** Expect about 1.3 KB in the journal for each, more with long command lines; journald's own size limit applies.
 - **Falco uses more CPU on busy machines, Tetragon slows file opens more.** The file tests cost Falco 1.3 s of CPU time and Tetragon 0.3 s. Falco also dropped events at the peak (hundreds of thousands per second), so it can miss a read under extreme load.
 
-Measured in December 2026 with spicealert 0.1.0, OpenSnitch 1.6.9, Falco 0.45.2 and Tetragon 1.8.0, in an Ubuntu 26.04 VM (4 vCPUs of an i9-14900HX, 3 GB RAM, kernel 7.0). Network tests ran between two network namespaces inside the VM, so they show the added cost without a real network's delay. Values are medians; memory is each process's proportional share. The UI ran without a display, so popup waits were not timed. Expect different numbers on your hardware; to repeat the tests, run `mise exec -- uv run just bench` ([bench/](bench/)).
+Measured in December 2026 with spicealert 0.1.0, OpenSnitch 1.6.9, Falco 0.45.2 and Tetragon 1.8.0, in an Ubuntu 26.04 VM (4 vCPUs of an i9-14900HX, 3 GB RAM, kernel 7.0). Network tests ran between two network namespaces inside the VM, so they show the added cost without a real network's delay. Values are medians; memory is each process's proportional share. The UI ran without a display, so popup waits were not timed. Expect different numbers on your hardware; to repeat the tests, run `just bench` ([bench/](bench/)).
 
 ## Multiple users
 
@@ -280,11 +280,11 @@ Purging also removes spicealert's Falco and Tetragon files, but not the engines.
 ## Contributing
 
 ```sh
-mise install          # pins uv and nfpm (see mise.toml)
-uv sync               # all other dev tools, exact versions from uv.lock
-uv run lefthook install
-uv run just check     # lint + tests; run before every commit
-mise exec -- uv run just package   # build dist/spicealert_<version>_all.deb
+mise install          # uv, just, lefthook and nfpm (see mise.toml); needs mise activated in your shell
+uv sync               # linters and test tools, exact versions from uv.lock
+lefthook install
+just check            # lint + tests; run before every commit
+just package          # build dist/spicealert_<version>_all.deb
 ```
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/); the commit-msg hook enforces it. Read [AGENTS.md](AGENTS.md) for the repo map and rules, and [docs/](docs/) for architecture and decisions.
