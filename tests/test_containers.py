@@ -68,12 +68,13 @@ def test_patch_system_fw_keeps_foreign_rules(tmp_path: Path) -> None:
 
     def forward_chain() -> dict[str, Any]:
         data = json.loads(f.read_text())
-        return next(
+        chain: dict[str, Any] = next(
             c
             for g in data["SystemRules"]
             for c in g.get("Chains") or []
             if c["Table"] == "mangle" and c["Hook"] == "forward"
         )
+        return chain
 
     rules = forward_chain()["Rules"]
     assert [r["Description"].startswith("spicealert:") for r in rules[:6]] == [True] * 6
