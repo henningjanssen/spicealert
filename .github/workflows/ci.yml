@@ -215,8 +215,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ./dist/spicealert_*_all.deb systemd-journal-remote nftables
-          echo 'observe.components = ["victorialogs", "grafana", "alerting"]' | sudo tee /etc/spicealert/conf.d/90-ci.toml
-          sudo spicealert apply
+          sudo spicealert observe enable victorialogs grafana alerting
       - name: services come up
         run: |
           for unit in spicealert-victorialogs spicealert-grafana spicealert-vmalert spicealert-alertmanager; do
@@ -236,7 +235,6 @@ jobs:
           sudo podman exec spicealert-vmalert wget -qO- http://127.0.0.1:8880/api/v1/rules | grep -q SpicealertFinding
       - name: removing components removes the stack
         run: |
-          echo 'observe.components = []' | sudo tee /etc/spicealert/conf.d/90-ci.toml
-          sudo spicealert apply
+          sudo spicealert observe disable victorialogs grafana alerting
           if ls /etc/containers/systemd/spicealert* 2>/dev/null; then exit 1; fi
           if sudo nft list table inet spicealert_observe 2>/dev/null; then exit 1; fi

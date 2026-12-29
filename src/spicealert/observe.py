@@ -8,6 +8,7 @@ the unauthenticated APIs away from non-root users (ADR 0016).
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import secrets
 import subprocess
@@ -26,6 +27,7 @@ COMPONENTS = {
     ),
 }
 NEEDS_LOGS = ("grafana", "alerting")
+ROOT_ONLY_PORTS = (9428, 8880, 9093)  # share/observe/firewall.nft rejects non-root users here
 FIREWALL = "spicealert-observe-firewall.service"
 UPLOAD = "systemd-journal-upload.service"
 GRAFANA_SECRET = "spicealert-grafana-admin"  # noqa: S105 the podman secret's name
@@ -42,6 +44,21 @@ def problems(components: list[str]) -> list[str]:
     return out
 
 
+def host_error(host: str) -> str | None:
+    try:
+        ipaddress.IPv4Address(host)
+    except ValueError:
+        return "'observe.grafana_host' must be an IPv4 address of this machine (or 0.0.0.0 for all)"
+    return None
+
+
+def port_error(port: int) -> str | None:
+    if 1 <= port <= 65535 and port not in ROOT_ONLY_PORTS:
+        return None
+    reserved = ", ".join(map(str, ROOT_ONLY_PORTS))
+    return f"'observe.grafana_port' must be 1..65535 and not {reserved} (used by the log stack)"
+
+
 def wanted(components: list[str]) -> list[str]:
     return list(dict.fromkeys(f for c in components for f in COMPONENTS.get(c, ())))
 
@@ -50,8 +67,9 @@ def service(unit_file: str) -> str:
     return unit_file.rsplit(".", 1)[0] + ".service"
 
 
-def _render(paths: Paths, name: str) -> str:
+def _render(paths: Paths, name: str, grafana: str) -> str:
     text = (paths.share / "observe" / "quadlets" / name).read_text()
+    text = text.replace("@GRAFANA@", grafana)
     return text.replace("@SHARE@", str(paths.share)).replace("@ETC@", str(paths.etc))
 
 
@@ -79,13 +97,13 @@ def _grafana_secret(paths: Paths) -> list[str]:
     return done
 
 
-def apply(components: list[str], paths: Paths) -> list[str]:
+def apply(components: list[str], paths: Paths, grafana: str = "127.0.0.1:3000") -> list[str]:
     """Install the chosen components' quadlets and drop-ins, remove the rest."""
     names = wanted(components)
     done: list[str] = []
     changed = False
     for name in names:
-        if write_if_changed(paths.quadlet_dir / name, _render(paths, name)):
+        if write_if_changed(paths.quadlet_dir / name, _render(paths, name, grafana)):
             changed = True
             done.append(f"updated {paths.quadlet_dir / name}")
     stale = [f for f in paths.quadlet_dir.glob("spicealert*") if f.name not in names]

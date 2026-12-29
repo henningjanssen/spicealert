@@ -6,7 +6,7 @@ _spicealert() {
     return
   fi
   local cmd=$words[2]
-  if [[ $cmd == net || $cmd == files ]]; then
+  if [[ $cmd == net || $cmd == files || $cmd == observe ]]; then
     if (( CURRENT == 3 )); then
       compadd -- ${(f)"$(spicealert __complete $cmd)"}
       return
@@ -21,6 +21,8 @@ _spicealert() {
     files-block) compadd -- --watch --path --program --except ${(f)"$(spicealert __complete watch)"} ;;
     files-unexclude) compadd -- ${(f)"$(spicealert __complete files-excluded)"} ;;
     files-unblock) compadd -- ${(f)"$(spicealert __complete files-blocked)"} ;;
+    observe-enable) compadd -- --grafana-host --grafana-port ${(f)"$(spicealert __complete components)"} ;;
+    observe-disable) compadd -- ${(f)"$(spicealert __complete components)"} ;;
     install) compadd -- falco tetragon ;;
     autocomplete) compadd -- ${(f)"$(spicealert __complete shells)"} ;;
     validate) _files ;;

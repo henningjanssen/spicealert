@@ -20,6 +20,9 @@ def test_validation(paths: Paths) -> None:
     for comps, err in (
         ('["grafana"]', "need 'victorialogs'"),
         ('["kibana"]', "unknown observe component"),
+        ('[]\nobserve.grafana_host = "localhost"', "must be an IPv4 address"),
+        ("[]\nobserve.grafana_port = 0", "must be 1..65535"),
+        ("[]\nobserve.grafana_port = 9093", "must be 1..65535"),
     ):
         write(paths.etc / "spicealert.toml", f"observe.components = {comps}\n")
         _, problems = config.load(paths)
@@ -64,6 +67,37 @@ def test_apply_installs_and_removes_quadlets(paths: Paths) -> None:
     assert cli.main(["apply"]) == 0
     assert {f.name for f in paths.quadlet_dir.iterdir()} == {"other.container"}
     assert not upload.exists()
+
+
+@pytest.mark.usefixtures("root")
+def test_enable_and_disable(
+    paths: Paths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dropin = paths.etc / "conf.d" / "50-local.toml"
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **_: subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(observe, "journal_upload_installed", lambda: True)
+    monkeypatch.setattr(env, "which", lambda _: None)
+    assert cli.main(["observe", "enable", "victorialogs"]) == 1
+    assert "install podman" in capsys.readouterr().err and not dropin.exists()
+
+    monkeypatch.setattr(env, "which", lambda c: f"/usr/bin/{c}" if c in ("podman", "nft") else None)
+    assert cli.main(["observe", "enable", "grafana"]) == 1  # needs victorialogs
+    assert not dropin.exists()
+    assert cli.main(["observe", "enable", "grafana", "victorialogs"]) == 0
+    quadlet = paths.quadlet_dir / "spicealert-grafana.container"
+    assert "PublishPort=127.0.0.1:3000:3000\n" in quadlet.read_text()
+    assert cli.main(["observe", "enable", "grafana", "--grafana-port", "9428"]) == 1
+    assert cli.main(["observe", "enable", "grafana", "--grafana-port", "3001"]) == 0
+    assert "PublishPort=127.0.0.1:3001:3000\n" in quadlet.read_text()
+    assert cli.main(["observe", "enable", "grafana", "--grafana-host", "nope"]) == 1
+    assert cli.main(["observe", "enable", "grafana", "--grafana-host", "192.168.1.5"]) == 0
+    assert "PublishPort=192.168.1.5:3001:3000\n" in quadlet.read_text()  # keeps the port
+    before = dropin.read_text()
+    assert cli.main(["observe", "disable", "victorialogs"]) == 1  # grafana still needs it
+    assert dropin.read_text() == before
+    assert cli.main(["observe", "disable", "grafana"]) == 0
+    assert not (paths.quadlet_dir / "spicealert-grafana.container").exists()
+    assert (paths.quadlet_dir / "spicealert-victorialogs.container").exists()
 
 
 def test_apply_drives_systemd(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:

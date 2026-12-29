@@ -11,25 +11,23 @@ Without it, history lives in the journal and OpenSnitch's UI:
 
 With it, all of that (the whole journal, in fact) goes into VictoriaLogs, and one Grafana dashboard shows findings, file access and connections over time. Each part is opt-in:
 
-```toml
-# /etc/spicealert/conf.d/20-observe.toml
-[observe]
-components = ["victorialogs", "grafana", "alerting"]
+```sh
+sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
+spicealert observe enable victorialogs grafana alerting   # or only some of them
+spicealert doctor
 ```
 
 | Component | Runs | Reach it at |
 |---|---|---|
 | `victorialogs` | VictoriaLogs, fed by `systemd-journal-upload` | `http://127.0.0.1:9428` (root only) |
-| `grafana` | Grafana with the VictoriaLogs datasource and the `spicealert` dashboard (needs `victorialogs`) | `http://127.0.0.1:3000`, user `admin`, initial password in `/etc/spicealert/observe/grafana-admin-password` |
+| `grafana` | Grafana with the VictoriaLogs datasource and the `spicealert` dashboard (needs `victorialogs`) | `http://127.0.0.1:3000` (or your `grafana_port`), user `admin`, initial password in `/etc/spicealert/observe/grafana-admin-password` |
 | `alerting` | vmalert (LogsQL rule: warning and critical findings) and Alertmanager (needs `victorialogs`) | receivers in `/etc/spicealert/observe/alertmanager.yml` |
 
-Then:
+`observe enable` writes `observe.components` to `/etc/spicealert/conf.d/50-local.toml` and runs `apply`. To manage it in a file of your own instead, set `components = ["victorialogs", "grafana"]` under `[observe]` and run `sudo spicealert apply`.
 
-```sh
-sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
-sudo spicealert apply
-spicealert doctor
-```
+If port 3000 is taken, for example by a dev container, move Grafana: `spicealert observe enable grafana --grafana-port 3001`, or `grafana_port = 3001` under `[observe]`. The other ports are fixed, because the firewall rule covers them.
+
+Grafana listens on 127.0.0.1, so only this machine can reach it. To open it to others, set `--grafana-host` (or `grafana_host`) to one of this machine's IPv4 addresses, or `0.0.0.0` for all of them. Be careful: it is plain HTTP, the dashboard shows the whole journal, and Podman's published ports can bypass host firewalls such as ufw. An SSH tunnel needs no change here: `ssh -L 3000:127.0.0.1:3000 <this machine>`.
 
 Expect about 300–500 MB of RAM for all three components. The first start pulls the images.
 
@@ -44,14 +42,14 @@ flowchart LR
 ```
 
 - `apply` copies the Podman quadlet files of the chosen components to `/etc/containers/systemd/spicealert*`, runs `systemctl daemon-reload` and restarts the generated services. It removes the files of components you dropped. Images are pinned by digest.
-- The containers share the `spicealert` Podman network. Only VictoriaLogs (9428) and Grafana (3000) are published, on 127.0.0.1.
+- The containers share the `spicealert` Podman network. Only VictoriaLogs (9428) and Grafana (3000 by default) are published, both on 127.0.0.1; only Grafana's address can be changed.
 - VictoriaLogs, vmalert and Alertmanager have no login, and VictoriaLogs holds the whole journal, which journald normally shows to admins only. `spicealert-observe-firewall.service` therefore loads a small nftables table that rejects connections to ports 9428, 8880 and 9093 from every non-root process on the host. For the same reason `systemd-journal-upload` runs as root through spicealert's drop-in.
 - Grafana has its own login. Its initial admin password is generated once and handed to the container as a podman secret; Grafana keeps it in its database after the first start, so change it in Grafana.
 - Alertmanager runs as root inside its container, without capabilities and with a read-only root, so it can read the 0640 config file with your receivers' secrets.
 
 ## Removing it
 
-Set `components = []` and run `sudo spicealert apply`. The containers' data volumes (`spicealert-victorialogs`, `spicealert-grafana`, `spicealert-alertmanager`) stay; delete them with `sudo podman volume rm`.
+Run `spicealert observe disable victorialogs grafana alerting`, or name only the parts you want to drop. The containers' data volumes (`spicealert-victorialogs`, `spicealert-grafana`, `spicealert-alertmanager`) stay; delete them with `sudo podman volume rm`.
 
 ## Not included
 

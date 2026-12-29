@@ -52,6 +52,8 @@ SCHEMA: dict[str, Key] = {
     "files.exclude": Key(list, user=False),
     "files.block": Key(list, user=False),
     "observe.components": Key(list, user=False),
+    "observe.grafana_host": Key(str, user=False),
+    "observe.grafana_port": Key(int, user=False),
 }
 SECTIONS = sorted({k.split(".")[0] for k in SCHEMA if "." in k})
 LIST_KEYS = tuple(k for k, v in SCHEMA.items() if v.type is list)
@@ -143,6 +145,8 @@ class Config:
     files_exclude: list[Exclude] = field(default_factory=list)
     files_block: list[dict[str, Any]] = field(default_factory=list)
     observe_components: list[str] = field(default_factory=list)
+    observe_grafana_host: str = "127.0.0.1"
+    observe_grafana_port: int = 3000
     origin: dict[str, list[Path]] = field(default_factory=dict)
 
 
@@ -228,6 +232,10 @@ def value_error(key: str, spec: Key, value: object) -> str | None:
         return f"'{key}' must be one of {', '.join(spec.choices)}"
     if key == "net.popup_timeout" and isinstance(value, int) and not 1 <= value <= 3600:
         return "'net.popup_timeout' must be 1..3600 seconds"
+    if key == "observe.grafana_host" and isinstance(value, str):
+        return observe.host_error(value)
+    if key == "observe.grafana_port" and isinstance(value, int):
+        return observe.port_error(value)
     return None
 
 
@@ -439,7 +447,7 @@ def _toml_value(value: Any) -> str:
 
 def dump_toml(data: dict[str, Any]) -> str:
     """Write the flat TOML spicealert's own drop-ins need: scalars, lists, inline tables."""
-    lines = ["# Managed by `spicealert net/files` commands. Edits are kept, comments are not."]
+    lines = ["# Managed by `spicealert` commands. Edits are kept, comments are not."]
     lines += [f"{key} = {_toml_value(value)}" for key, value in data.items()]
     return "\n".join(lines) + "\n"
 

@@ -3,7 +3,7 @@
 # VictoriaLogs holds the whole journal. Only root (systemd-journal-upload runs as
 # root through spicealert's drop-in) may connect from this host. Containers on the
 # spicealert network talk to each other in their own namespaces, which this table
-# doesn't touch. Grafana (3000) has its own login.
+# doesn't touch. Grafana has its own login.
 table inet spicealert_observe
 flush table inet spicealert_observe
 table inet spicealert_observe {

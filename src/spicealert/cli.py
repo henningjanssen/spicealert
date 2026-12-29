@@ -7,12 +7,12 @@ import os
 import shutil
 import sys
 
-from spicealert import commands, config
+from spicealert import commands, config, observe
 from spicealert.config import MODES
 from spicealert.env import Paths
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 one block per subcommand
     p = argparse.ArgumentParser(
         prog="spicealert",
         description="Network and sensitive-file monitoring (OpenSnitch, Falco, Tetragon).",
@@ -83,6 +83,23 @@ def build_parser() -> argparse.ArgumentParser:
         )
     fsub.add_parser("unexclude", help="stop trusting a program").add_argument("item")
     fsub.add_parser("unblock", help="remove a block by name").add_argument("item", metavar="name")
+    o = sub.add_parser("observe", help="optional log stack: VictoriaLogs, Grafana, alerting")
+    osub = o.add_subparsers(dest="observe_command", required=True, metavar="<command>")
+    for name, help_ in (
+        ("enable", "run components as Podman containers (grafana and alerting need victorialogs)"),
+        ("disable", "stop and remove components; their data volumes stay"),
+    ):
+        oc = osub.add_parser(name, help=help_)
+        oc.add_argument("components", nargs="+", choices=list(observe.COMPONENTS))
+        if name == "enable":
+            oc.add_argument(
+                "--grafana-host",
+                metavar="IP",
+                help="address Grafana listens on (127.0.0.1: this machine only)",
+            )
+            oc.add_argument(
+                "--grafana-port", type=int, metavar="PORT", help="Grafana's local port (3000)"
+            )
     i = sub.add_parser("install", help="install a file-access engine and switch to it (root)")
     i.add_argument("engine", choices=["falco", "tetragon"])
     sub.add_parser("update", help="refresh blocklists from source plugins (root)")
@@ -173,6 +190,11 @@ def dispatch(  # noqa: PLR0912 one case per subcommand
         case "net":
             add = args.net_command == "exclude"
             return commands.cmd_exclude(paths, exclude_item(args), args.user, argv, add=add)
+        case "observe":
+            add = args.observe_command == "enable"
+            options = {k: getattr(args, f"grafana_{k}", None) for k in ("host", "port")}
+            grafana = {f"observe.grafana_{k}": v for k, v in options.items() if v is not None}
+            return commands.cmd_observe(paths, args.components, grafana, argv, add=add)
         case "install":
             return commands.cmd_install(paths, args.engine, argv)
         case "update":

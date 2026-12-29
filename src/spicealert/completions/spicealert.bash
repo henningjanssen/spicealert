@@ -8,7 +8,7 @@ _spicealert() {
     mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete commands)" -- "$cur")
     return
   fi
-  if [[ $cmd == net || $cmd == files ]]; then
+  if [[ $cmd == net || $cmd == files || $cmd == observe ]]; then
     if [[ $COMP_CWORD -eq 2 ]]; then
       mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete "$cmd")" -- "$cur")
       return
@@ -41,6 +41,8 @@ _spicealert() {
       ;;
     files-unexclude) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete files-excluded)" -- "$cur") ;;
     files-unblock) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete files-blocked)" -- "$cur") ;;
+    observe-enable) mapfile -t COMPREPLY < <(compgen -W "--grafana-host --grafana-port $(spicealert __complete components)" -- "$cur") ;;
+    observe-disable) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete components)" -- "$cur") ;;
     install) mapfile -t COMPREPLY < <(compgen -W "falco tetragon" -- "$cur") ;;
     autocomplete) mapfile -t COMPREPLY < <(compgen -W "$(spicealert __complete shells)" -- "$cur") ;;
     validate) mapfile -t COMPREPLY < <(compgen -f -W "--user" -- "$cur") ;;

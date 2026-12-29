@@ -14,6 +14,10 @@ complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_su
 complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_subcommand_from block' -l except -r
 complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_subcommand_from unexclude' -a '(spicealert __complete files-excluded)'
 complete -c spicealert -n '__fish_seen_subcommand_from files; and __fish_seen_subcommand_from unblock' -a '(spicealert __complete files-blocked)'
+complete -c spicealert -n '__fish_seen_subcommand_from observe; and not __fish_seen_subcommand_from enable disable' -a '(spicealert __complete observe)'
+complete -c spicealert -n '__fish_seen_subcommand_from observe; and __fish_seen_subcommand_from enable disable' -a '(spicealert __complete components)'
+complete -c spicealert -n '__fish_seen_subcommand_from observe; and __fish_seen_subcommand_from enable' -l grafana-host -x -d 'address Grafana listens on'
+complete -c spicealert -n '__fish_seen_subcommand_from observe; and __fish_seen_subcommand_from enable' -l grafana-port -x -d 'local port for Grafana'
 complete -c spicealert -n '__fish_seen_subcommand_from install' -a 'falco tetragon'
 complete -c spicealert -n '__fish_seen_subcommand_from autocomplete' -a '(spicealert __complete shells)'
 complete -c spicealert -n '__fish_seen_subcommand_from validate' -F

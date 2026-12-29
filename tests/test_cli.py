@@ -202,6 +202,8 @@ def test_completion(
         ("shells", "fish"),
         ("sources", "feodo-ips"),
         ("analyzers", "rare-port"),
+        ("observe", "enable"),
+        ("components", "grafana"),
     ):
         cli.main(["__complete", kind])
         assert expected in capsys.readouterr().out.split()

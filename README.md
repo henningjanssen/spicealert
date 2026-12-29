@@ -109,6 +109,7 @@ spicealert status
 | block a program from files              | `spicealert files block curl-keys --program /usr/bin/curl --watch ssh-keys` (Tetragon only; Falco alerts) |
 | remove a block                          | `spicealert files unblock curl-keys`           |
 | see raw file-access events              | `journalctl -t falco` or `journalctl -t tetragon-events` |
+| turn on the log stack and dashboard     | `spicealert observe enable victorialogs grafana`, off again with `spicealert observe disable …` |
 | see which presets exist                 | `spicealert __complete presets`                |
 
 Shell completion works out of the box for bash, zsh and fish. For other setups use `eval "$(spicealert autocomplete zsh)"`.
@@ -119,7 +120,7 @@ Files are read in this order; later ones win:
 
 1. `/usr/share/spicealert/defaults.toml`: shipped defaults. Don't edit this file.
 2. `/etc/spicealert/spicealert.toml`: your main file.
-3. `/etc/spicealert/conf.d/*.toml`: drop-ins, in name order. `spicealert net exclude` and `spicealert net mode` write `50-local.toml`.
+3. `/etc/spicealert/conf.d/*.toml`: drop-ins, in name order. The `spicealert net`, `files`, `observe` and `install` commands write `50-local.toml`.
 4. `~/.config/spicealert/spicealert.toml` and `~/.config/spicealert/conf.d/*.toml`: per user. Only `notify`, `snooze_until` (written by `spicealert snooze`), `net.popup_timeout` and `net.exclude` are allowed here. Your exclusions only apply to programs running as you.
 
 Lists add up across files. `"!name"` removes an entry that an earlier file added, and an empty list (`exclude = []`) clears everything set before it.
@@ -168,12 +169,12 @@ Recent history is in the journal: `journalctl -t spicealert` (findings), `-t fal
 
 For a dashboard, turn on the optional log stack: VictoriaLogs, Grafana and Alertmanager as Podman containers on this machine, each one opt-in.
 
-```toml
-[observe]
-components = ["victorialogs", "grafana"]   # + "alerting" for vmalert and Alertmanager
+```sh
+sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
+spicealert observe enable victorialogs grafana            # + alerting for vmalert and Alertmanager
 ```
 
-Then `sudo apt install podman systemd-journal-remote nftables && sudo spicealert apply` (Fedora: `dnf`, same names; Arch: `sudo pacman -S podman nftables`), and open `http://127.0.0.1:3000`. See [docs/observe.md](docs/observe.md).
+Then open `http://127.0.0.1:3000`. If that port is taken (dev containers often use it), add `--grafana-port 3001`. See [docs/observe.md](docs/observe.md).
 
 ## Silent mode and extra checks
 

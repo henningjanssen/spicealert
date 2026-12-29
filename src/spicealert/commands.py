@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from functools import partial
 from importlib import resources
 from pathlib import Path
@@ -137,7 +138,8 @@ def cmd_apply(paths: Paths, for_user: int | None) -> int:
         if changed and env.has_systemd():
             opensnitch.restart_daemon()
         _, done = files.apply(cfg, paths)
-        done += observe.apply(cfg.observe_components, paths)
+        grafana = f"{cfg.observe_grafana_host}:{cfg.observe_grafana_port}"
+        done += observe.apply(cfg.observe_components, paths, grafana)
         for msg in done:
             print(msg, file=sys.stderr if msg.startswith("warning") else sys.stdout)
     for name in written:
@@ -244,6 +246,26 @@ def describe_files_entry(item: config.Exclude) -> str:
     return f"{head} ({'; '.join(limits)})"
 
 
+def _edit_local(paths: Paths, key: str, items: Sequence[config.Exclude], *, add: bool) -> Path:
+    """Add or remove list entries in 50-local.toml; restore it if the config gets invalid."""
+    dropin = config.local_dropin(paths, user=False)
+    before = dropin.read_text() if dropin.exists() else None
+    for item in items:
+        if add:
+            config.edit_dropin(dropin, key, add=item)
+        else:
+            config.edit_dropin(dropin, key, remove=watch.entry_name(item))
+    _cfg, problems = config.load(paths, with_user=False)
+    if config.errors(problems):
+        _report(problems)
+        if before is None:
+            dropin.unlink()
+        else:
+            dropin.write_text(before)
+        raise CommandError(f"not changed: {dropin} would be invalid (see above)")
+    return dropin
+
+
 def cmd_files_edit(
     paths: Paths, key: str, item: config.Exclude, argv: list[str], *, add: bool
 ) -> int:
@@ -253,23 +275,34 @@ def cmd_files_edit(
     if not env.is_root():
         _sudo_self(argv)
         return 0
-    dropin = config.local_dropin(paths, user=False)
-    before = dropin.read_text() if dropin.exists() else None
-    name = watch.entry_name(item)
-    if add:
-        config.edit_dropin(dropin, key, add=item)
-    else:
-        config.edit_dropin(dropin, key, remove=name)
-    _cfg, problems = config.load(paths, with_user=False)
-    if config.errors(problems):
-        _report(problems)
-        if before is None:
-            dropin.unlink()
-        else:
-            dropin.write_text(before)
-        raise CommandError(f"not changed: {dropin} would be invalid (see above)")
-    what = describe_files_entry(item) if add else f"'{name}'"
+    dropin = _edit_local(paths, key, [item], add=add)
+    what = describe_files_entry(item) if add else f"'{watch.entry_name(item)}'"
     print(f"{'added' if add else 'removed'} {key} {what} in {dropin}")
+    return cmd_apply(paths, None)
+
+
+def cmd_observe(
+    paths: Paths,
+    components: list[str],
+    grafana: dict[str, str | int],
+    argv: list[str],
+    *,
+    add: bool,
+) -> int:
+    """observe enable/disable: edit 50-local.toml, then apply."""
+    for key, value in grafana.items():
+        if err := config.value_error(key, config.SCHEMA[key], value):
+            raise CommandError(err)
+    missing = [fix for ok, _, fix in observe_packages(components) if not ok] if add else []
+    if missing:
+        raise CommandError(f"packages are missing, run: {' && '.join(missing)}")
+    if not env.is_root():
+        _sudo_self(argv)
+        return 0
+    dropin = _edit_local(paths, "observe.components", components, add=add)
+    for key, value in grafana.items():
+        config.edit_dropin(dropin, key, value=value)
+    print(f"{'enabled' if add else 'disabled'} {', '.join(components)} in {dropin}")
     return cmd_apply(paths, None)
 
 
@@ -528,10 +561,7 @@ def files_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
     return checks
 
 
-def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
-    comps = cfg.observe_components
-    if not comps:
-        return []
+def observe_packages(comps: list[str]) -> list[tuple[bool | None, str, str]]:
     install = env.INSTALL[env.package_manager()]
     checks: list[tuple[bool | None, str, str]] = [
         (bool(env.which("podman")), "podman is installed", f"{install} podman"),
@@ -545,6 +575,14 @@ def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
                 f"{install} systemd-journal-remote",
             )
         )
+    return checks
+
+
+def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
+    comps = cfg.observe_components
+    if not comps:
+        return []
+    checks = observe_packages(comps)
     if env.has_systemd():
         for unit, ok in observe.active(comps).items():
             checks.append((ok, f"{unit} is active", f"journalctl -u {unit}"))
@@ -593,6 +631,10 @@ def complete_words(paths: Paths, kind: str, builtin: list[str]) -> list[str]:
             return ["exclude", "unexclude", "mode"]
         case "files":
             return ["exclude", "unexclude", "block", "unblock"]
+        case "observe":
+            return ["enable", "disable"]
+        case "components":
+            return list(observe.COMPONENTS)
         case "watch" | "readers":
             return sorted(config.presets(paths, kind))
         case "files-excluded" | "files-blocked":

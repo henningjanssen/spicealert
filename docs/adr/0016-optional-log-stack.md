@@ -9,7 +9,7 @@ The journal and OpenSnitch's UI show recent history, but there is no single view
 
 ## Decision
 
-- `observe.components` lists any of `victorialogs`, `grafana` and `alerting` (vmalert + Alertmanager). Grafana and alerting need VictoriaLogs. The default is none.
+- `observe.components` lists any of `victorialogs`, `grafana` and `alerting` (vmalert + Alertmanager). Grafana and alerting need VictoriaLogs. The default is none. `spicealert observe enable|disable <component>...` edits the list and runs `apply`; it names missing distro packages but doesn't install them.
 - Each component is a set of **Podman quadlet** files shipped in the .deb and copied by `apply` into `/etc/containers/systemd`, so systemd runs them like any other service. Images are pinned by tag and digest; Renovate updates both.
 - The journal reaches VictoriaLogs through **`systemd-journal-upload`** (its `/insert/journald` endpoint), so there is no log shipper of ours or a third party's. Everything already goes through journald (ADR 0015).
 - **Security:** VictoriaLogs, vmalert and Alertmanager have no authentication, and VictoriaLogs holds the whole journal. An nftables table (`spicealert-observe-firewall.service`) rejects connections to their ports from non-root processes on the host, and `systemd-journal-upload` runs as root through a drop-in so it still gets through. Containers talk to each other inside their own network namespaces, which the host's output hook doesn't see. Grafana keeps its own login, with a generated initial password handed over as a podman secret.
