@@ -49,11 +49,12 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "PLR2004", "S108", "ARG001"]
 "share/plugins/**" = ["S310"]
+"bench/**" = ["S101"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src", "tests"]
+files = ["src", "tests", "bench"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

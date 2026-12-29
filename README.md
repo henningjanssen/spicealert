@@ -194,6 +194,58 @@ urls:
 
 `spicealert doctor` checks that Apprise is installed and that the file isn't readable by others.
 
+## Performance and resource use
+
+spicealert runs briefly from two timers and has no daemon of its own (with Tetragon, a 2 MB `tail` forwards its events to the journal); the engines cause nearly all of the cost. Plan for about 280 MB of memory for network monitoring with the UI open, plus 85 to 150 MB for a file engine.
+
+| Running all the time | Memory | Idle CPU (of one core) |
+|---|---|---|
+| OpenSnitch daemon, default blocklists (about 132,000 entries) | 70 MB | 0.6% |
+| OpenSnitch UI | 205 MB | not measured |
+| Falco *or* | 85–100 MB | 0.4% |
+| Tetragon | 95–150 MB | under 0.1% |
+| Optional log stack: Grafana | 750 MB | 2% |
+| Optional log stack: everything else | 270 MB | 0.5% |
+
+The log stack also needs about 1.6 GB of disk for its container images.
+
+| Timer job | CPU time | Peak memory |
+|---|---|---|
+| `analyze`, every minute, nothing new | 0.07 s | 13 MB |
+| `analyze` with 1,000 / 10,000 new connections | 0.13 s / 0.6 s | 16 MB / 51 MB |
+| …with `secret-then-connect` and `rare-port` turned on | 0.26 s / 1.0 s | 24 MB / 54 MB |
+| `update`, daily, downloads about 2.4 MB | 0.65 s | 44 MB |
+
+What each analyzer adds to a run, by number of new connections:
+
+| Analyzer | None | 1,000 | 10,000 |
+|---|---|---|---|
+| `blocklist-hits` (on by default) | 0.02 s | 0.02 s | 0.05 s |
+| `file-access` (on by default) | 0.02 s | 0.03 s | 0.05 s |
+| `rare-port` | 0.02 s | 0.03 s | 0.07 s |
+| `secret-then-connect` | 0.03 s | 0.03 s | 0.09 s |
+| `new-country` | 0.03 s | 0.7 s | 7 s |
+
+`new-country` starts `geoiplookup` once per connection. A process that reads many watched files is cheap too: `secret-then-connect` took 0.2 s and 67 MB for one with 1,000 reads and 1,000 connections. When nothing is new, `analyze` doesn't start any analyzer.
+
+What programs notice:
+
+| Operation | Without | With |
+|---|---|---|
+| Open a TCP connection | 0.01–0.02 ms | 0.1 ms |
+| …from a process that just started | 0.05 ms | 0.2–0.25 ms |
+| Throughput of an open connection | 68 Gbit/s | no measurable change |
+| Open, read and close any file | 1.5 µs | 2.5 µs (Falco), 9 µs (Tetragon) |
+| Start a small program | 0.38 ms | 0.42 ms (Falco), 0.51 ms (Tetragon) |
+| `grep -r` over many small cached files | 0.20 s | 0.22 s (Falco), 0.40 s (Tetragon) |
+
+- **Popups pause the program.** Its connection waits until you answer or `net.popup_timeout` (30 seconds) runs out. For unattended machines, use `spicealert net mode passive`.
+- **Many short connections cost more.** After 15,000 connections in quick succession, each new one took about 0.8 ms until the closed sockets expired a minute later.
+- **Every new connection is logged.** Expect about 1.3 KB in the journal for each, more with long command lines; journald's own size limit applies.
+- **Falco uses more CPU on busy machines, Tetragon slows file opens more.** The file tests cost Falco 1.3 s of CPU time and Tetragon 0.3 s. Falco also dropped events at the peak (hundreds of thousands per second), so it can miss a read under extreme load.
+
+Measured in December 2026 with spicealert 0.1.0, OpenSnitch 1.6.9, Falco 0.45.2 and Tetragon 1.8.0, in an Ubuntu 26.04 VM (4 vCPUs of an i9-14900HX, 3 GB RAM, kernel 7.0). Network tests ran between two network namespaces inside the VM, so they show the added cost without a real network's delay. Values are medians; memory is each process's proportional share. The UI ran without a display, so popup waits were not timed. Expect different numbers on your hardware; to repeat the tests, run `mise exec -- uv run just bench` ([bench/](bench/)).
+
 ## Multiple users
 
 OpenSnitch is one system-wide service, and only one UI receives popups at a time. On a shared machine that should be the admin's. Connections from other users fall back to the configured mode (allow in `popup` mode) and are still logged and analyzed.

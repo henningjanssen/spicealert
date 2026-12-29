@@ -1,7 +1,7 @@
 # Run via `uv run just <recipe>` (just itself is a pinned dev dependency).
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-sh_files := "packaging/postinst packaging/prerm packaging/postrm share/plugins/sources/*.sh src/spicealert/completions/spicealert.bash"
+sh_files := "packaging/postinst packaging/prerm packaging/postrm share/plugins/sources/*.sh src/spicealert/completions/spicealert.bash bench/run.sh"
 
 # list recipes
 default:
@@ -43,6 +43,10 @@ package:
 # build and install the .deb on this machine
 install: package
     sudo apt-get install -y ./dist/spicealert_$(uv version --short)_all.deb
+
+# benchmark in a throwaway VM (stages: net jobs analyzers files ui observe; default all)
+bench *stages: package
+    bench/run.sh {{ stages }}
 
 # check this machine
 doctor:
