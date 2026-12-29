@@ -45,7 +45,7 @@ spicealert doctor
 | Alerts on reads of watched files | yes | yes (on every open) |
 | Blocks (`files.block`) | no, alerts instead | yes, the program gets "permission denied" |
 | Its own extra detections | yes, Falco's default rules | no |
-| Upgrades | `apt upgrade` or `dnf upgrade` | `sudo spicealert install tetragon` again |
+| Upgrades | `apt-get upgrade` or `dnf upgrade` | `sudo spicealert install tetragon` again |
 
 | Watched by default | Files |
 |---|---|
@@ -62,7 +62,7 @@ Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, ssh
 
 ```sh
 # download spicealert_<version>_all.deb from the releases page, then:
-sudo apt install ./spicealert_*_all.deb
+sudo apt-get install ./spicealert_*_all.deb
 spicealert user-init          # as yourself, not root
 ```
 
@@ -170,7 +170,7 @@ Recent history is in the journal: `journalctl -t spicealert` (findings), `-t fal
 For dashboards, turn on the optional log stack: VictoriaLogs, Grafana and Alertmanager as Podman containers on this machine, each one opt-in. They show top programs, destinations, files and parent processes, point out what is new or odd, and let you click through to everything one program did.
 
 ```sh
-sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
+sudo apt-get install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
 spicealert observe enable victorialogs grafana            # + alerting for vmalert and Alertmanager
 ```
 
@@ -197,7 +197,7 @@ Findings always go to the journal (`journalctl -t spicealert`), and the first fi
 
 `spicealert snooze 2h` pauses the desktop notifications for your user, critical ones included. It ends by itself, also after a reboot. Monitoring, blocking, the journal, Apprise and OpenSnitch's own popups carry on, and missed notifications are not shown later.
 
-To also get them on your phone, by email or in chat, install [Apprise](https://github.com/caronc/apprise) (`sudo apt install apprise`, `sudo dnf install apprise` or `sudo pacman -S apprise`) and list the services in `/etc/spicealert/apprise.yml`. Keep that file private, because it holds tokens:
+To also get them on your phone, by email or in chat, install [Apprise](https://github.com/caronc/apprise) (`sudo apt-get install apprise`, `sudo dnf install apprise` or `sudo pacman -S apprise`) and list the services in `/etc/spicealert/apprise.yml`. Keep that file private, because it holds tokens:
 
 ```sh
 sudo install -m 600 /dev/null /etc/spicealert/apprise.yml
@@ -284,17 +284,17 @@ Bring your own blocklist sources and analyzers as small executables in any langu
 ## Uninstall
 
 ```sh
-sudo apt remove spicealert   # keeps /etc/spicealert
-sudo apt purge spicealert    # also removes spicealert's rules and state
+sudo apt-get remove spicealert   # keeps /etc/spicealert
+sudo apt-get purge spicealert    # also removes spicealert's rules and state
 ```
 
 On Fedora and Arch, `sudo dnf remove spicealert` and `sudo pacman -R spicealert` do what purge does: they remove the rules and state too. Files you edited in `/etc/spicealert` are kept as `*.rpmsave` or `*.pacsave`, and your own drop-ins stay.
 
-Rules you made in the OpenSnitch UI are never touched. OpenSnitch itself stays installed. To remove it as well, run `sudo apt purge opensnitch python3-opensnitch-ui`.
+Rules you made in the OpenSnitch UI are never touched. OpenSnitch itself stays installed. To remove it as well, run `sudo apt-get purge opensnitch python3-opensnitch-ui`.
 
 Purging also removes spicealert's Falco and Tetragon files, but not the engines. To remove them:
 
-- Falco: `sudo apt purge falco`, then `sudo rm /etc/apt/sources.list.d/falcosecurity.list /usr/share/keyrings/falco-archive-keyring.gpg`. On Fedora: `sudo dnf remove falco`, then `sudo rm /etc/yum.repos.d/falcosecurity.repo /usr/share/keyrings/falcosecurity-packages.asc`.
+- Falco: `sudo apt-get purge falco`, then `sudo rm /etc/apt/sources.list.d/falcosecurity.list /usr/share/keyrings/falco-archive-keyring.gpg`. On Fedora: `sudo dnf remove falco`, then `sudo rm /etc/yum.repos.d/falcosecurity.repo /usr/share/keyrings/falcosecurity-packages.asc`.
 - Tetragon: run `uninstall.sh` from the same release tarball, as Tetragon's docs describe.
 
 ## Contributing

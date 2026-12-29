@@ -489,7 +489,7 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
             bool(env.which("opensnitchd")),
             "opensnitch is installed",
             {
-                "apt-get": "sudo apt install opensnitch python3-opensnitch-ui",
+                "apt-get": "sudo apt-get install opensnitch python3-opensnitch-ui",
                 "dnf": "install the RPMs from https://github.com/evilsocket/opensnitch/releases",
                 "pacman": "sudo pacman -S opensnitch",
             }[env.package_manager()],

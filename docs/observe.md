@@ -12,7 +12,7 @@ Without it, history lives in the journal and OpenSnitch's UI:
 With it, all of that (the whole journal, in fact) goes into VictoriaLogs, and four Grafana [dashboards](#dashboards) show findings, file access and connections over time. Each part is opt-in:
 
 ```sh
-sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
+sudo apt-get install podman systemd-journal-remote nftables   # Fedora: dnf, same names; Arch: pacman -S podman nftables
 spicealert observe enable victorialogs grafana alerting   # or only some of them
 spicealert doctor
 ```

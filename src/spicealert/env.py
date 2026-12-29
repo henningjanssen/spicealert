@@ -135,7 +135,7 @@ def which(cmd: str) -> str | None:
     return shutil.which(cmd)
 
 
-INSTALL = {"apt-get": "sudo apt install", "dnf": "sudo dnf install", "pacman": "sudo pacman -S"}
+INSTALL = {"apt-get": "sudo apt-get install", "dnf": "sudo dnf install", "pacman": "sudo pacman -S"}
 
 
 def package_manager() -> str:
