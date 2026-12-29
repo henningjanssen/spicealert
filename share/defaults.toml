@@ -6,7 +6,7 @@ notify_users = ["@sudo", "@wheel"]
 [net]
 mode = "popup"
 popup_timeout = 30
-exclude = ["apt", "dnf", "snapd", "systemd-resolved", "systemd-timesyncd", "chrony", "falco"]
+exclude = ["apt", "dnf", "pacman", "snapd", "systemd-resolved", "systemd-timesyncd", "chrony", "falco"]
 sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
 # Bridges whose outgoing traffic is intercepted like local programs: Docker
 # (docker0, br-*), Podman, libvirt VMs, LXD. Set to [] to monitor only this host.

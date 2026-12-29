@@ -67,6 +67,11 @@ def key_fingerprints(key: Path) -> list[str]:
 def install_falco(paths: Paths) -> list[str]:
     """Add Falco's apt or rpm repo (pinned key) and install it with the modern eBPF probe."""
     manager = package_manager()
+    if manager == "pacman":
+        raise InstallError(
+            "Falco has no Arch repository; run 'spicealert install tetragon', or install "
+            "falco yourself (e.g. from the AUR) and spicealert will use it"
+        )
     with tempfile.TemporaryDirectory() as tmp:
         key = Path(tmp) / "falco.asc"
         download(FALCO_KEY_URL, key)

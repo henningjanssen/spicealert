@@ -1,10 +1,14 @@
 #!/bin/sh
 set -eu
-# rpm has no purge, so removing the last version (0) cleans up too
-if [ "${1:-}" = purge ] || [ "${1:-}" = 0 ]; then
+# rpm and pacman have no purge, so removal cleans up too (arguments: see prerm)
+case "${1:-}" in
+  purge | 0 | [0-9]*-*) purge=1 ;;
+  *) purge= ;;
+esac
+if [ -n "$purge" ]; then
   # Only spicealert-owned rules; rules made in the OpenSnitch UI stay.
   rm -f /etc/opensnitchd/rules/spicealert-*.json
-  rm -rf /var/lib/spicealert /usr/lib/spicealert # the latter: Python's bytecode caches (rpm)
+  rm -rf /var/lib/spicealert /usr/lib/spicealert # the latter: Python's bytecode caches
   # File-engine files spicealert generated; Falco reloads, Tetragon is restarted below.
   rm -f /etc/falco/rules.d/spicealert.yaml /etc/falco/config.d/spicealert.yaml
   rm -f /etc/tetragon/tetragon.tp.d/spicealert-*.yaml /etc/tetragon/tetragon.conf.d/export-allowlist

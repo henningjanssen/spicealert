@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 case "${1:-}" in
-  configure | [1-9]*) ;; # dpkg | rpm: number of installed versions
+  configure | [0-9]*) ;; # dpkg | rpm: number of installed versions, pacman: our version
   *) exit 0 ;;
 esac
 
@@ -12,9 +12,11 @@ spicealert apply || echo "spicealert: apply failed, run 'spicealert doctor'" >&2
 
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
-  systemctl enable --now opensnitch.service || true
+  # Arch calls it opensnitchd, and systemctl won't enable our alias
+  systemctl enable --now opensnitchd.service 2>/dev/null || systemctl enable --now opensnitch.service || true
   systemctl enable --now spicealert-update.timer spicealert-analyze.timer
-  systemctl start --no-block spicealert-update.service
+  # not at once: OpenSnitch drops open connections while it starts
+  systemd-run --quiet --on-active=15 --timer-property=AccuracySec=1s systemctl start spicealert-update.service
 else
   echo "spicealert: systemd is not running; on WSL enable it, see 'spicealert doctor'" >&2
 fi

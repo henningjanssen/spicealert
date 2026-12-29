@@ -135,8 +135,11 @@ def which(cmd: str) -> str | None:
     return shutil.which(cmd)
 
 
+INSTALL = {"apt-get": "sudo apt install", "dnf": "sudo dnf install", "pacman": "sudo pacman -S"}
+
+
 def package_manager() -> str:
-    return "dnf" if which("dnf") and not which("apt-get") else "apt-get"
+    return next((pm for pm in INSTALL if which(pm)), "apt-get")
 
 
 def write_if_changed(path: Path, text: str) -> bool:

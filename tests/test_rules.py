@@ -34,7 +34,9 @@ def test_program_presets(paths: Paths) -> None:
         "chromium": [
             "/snap/chromium/3300/usr/lib/chromium-browser/chrome",
             "/usr/lib64/chromium-browser/chromium-browser",
+            "/usr/lib/chromium/chromium",
         ],
+        "pacman": ["/usr/bin/pacman"],
         "dnf": ["/usr/bin/dnf5", "/usr/bin/dnf5daemon-server"],
         "falco": ["/usr/bin/falco", "/usr/bin/falcoctl"],
     }.items():

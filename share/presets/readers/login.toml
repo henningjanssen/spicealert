@@ -29,7 +29,8 @@ programs = [
   "/usr/bin/sddm",
   "/usr/lib/systemd/systemd-homed",
   "/usr/lib/systemd/systemd-userwork",
-  # Fedora (where /usr/sbin is a symlink to /usr/bin)
+  "/usr/bin/systemd-sysusers",
+  # Fedora and Arch (where /usr/sbin is a symlink to /usr/bin)
   "/usr/bin/chpasswd",
   "/usr/bin/unix_chkpwd",
   "/usr/bin/useradd",
@@ -46,4 +47,7 @@ programs = [
   "/usr/bin/lightdm",
   "/usr/libexec/openssh/sshd-session",
   "/usr/libexec/openssh/sshd-auth",
+  "/usr/lib/ssh/sshd-session",
+  "/usr/lib/ssh/sshd-auth",
+  "/usr/lib/gdm-session-worker",
 ]

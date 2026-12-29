@@ -20,7 +20,11 @@ DEBCONF_SCRIPTS = (
     ["/usr/sbin/dpkg-reconfigure"],
     ["/usr/share/debconf/frontend"],
 )
-PAM_READERS = ("/usr/bin/pkexec", "/usr/libexec/gdm-session-worker")
+PAM_READERS = (
+    "/usr/bin/pkexec",
+    "/usr/libexec/gdm-session-worker",
+    "/usr/lib/gdm-session-worker",  # Arch
+)
 PACKAGE_SCRIPTS = ("/usr/bin/dash /var/lib/dpkg/info/", "/usr/bin/bash /var/lib/dpkg/info/")
 LYNIS = "/usr/sbin/lynis"
 LYNIS_LOGS = ("/var/log/lynis.log", "/var/log/lynis-report.dat")

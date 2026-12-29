@@ -120,6 +120,36 @@ jobs:
           if grep -q "spicealert:" /etc/opensnitchd/system-fw.json; then exit 1; fi
           EOF
 
+  smoke-arch:
+    # Packaging only, like smoke-rpm. Arch has no old packages, so the image isn't pinned.
+    runs-on: ubuntu-24.04
+    needs: check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: uv sync --locked
+      - run: just package
+      - name: install, reinstall and remove on Arch
+        run: |
+          docker run --rm -i -v "$PWD/dist:/dist:ro" archlinux:latest bash -eux <<'EOF'
+          pacman -Syu --noconfirm >/dev/null
+          pacman -U --noconfirm /dist/spicealert-*.pkg.tar.zst
+          id spicealert
+          spicealert validate
+          test -f "$(readlink -f /usr/lib/systemd/system/opensnitch.service)" # our alias
+          rules=/etc/opensnitchd/rules
+          test -f $rules/spicealert-allow-pacman.json
+          test -f $rules/spicealert-deny-blocklist-domains.json
+          echo '{}' >$rules/mine.json
+          pacman -U --noconfirm /dist/spicealert-*.pkg.tar.zst # upgrade scripts: keeps rules and state
+          test -f $rules/spicealert-allow-pacman.json
+          test -d /var/lib/spicealert
+          pacman -R --noconfirm spicealert
+          test -f $rules/mine.json
+          if ls -d $rules/spicealert-* /var/lib/spicealert /usr/lib/spicealert 2>/dev/null; then exit 1; fi
+          if grep -q "spicealert:" /etc/opensnitchd/system-fw.json; then exit 1; fi
+          EOF
+
   smoke-files:
     # Real engines on a real kernel (BTF, eBPF): a watched read must become a finding.
     # gnucat/gnuhead: on 26.04 cat and head are symlinks, and rules match the resolved path.

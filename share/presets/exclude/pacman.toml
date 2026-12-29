@@ -1,0 +1,2 @@
+description = "Pacman package manager"
+regex = '^/usr/bin/pacman$'

@@ -378,7 +378,7 @@ def cmd_status(paths: Paths) -> int:
 def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
     """(ok, check, fix). ok=None means a warning."""
     wsl = env.is_wsl(paths)
-    install = f"sudo {env.package_manager()} install"
+    install = env.INSTALL[env.package_manager()]
     checks: list[tuple[bool | None, str, str]] = []
     checks.append(
         (
@@ -408,9 +408,11 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
         (
             bool(env.which("opensnitchd")),
             "opensnitch is installed",
-            "sudo apt install opensnitch python3-opensnitch-ui"
-            if env.package_manager() == "apt-get"
-            else "install the RPMs from https://github.com/evilsocket/opensnitch/releases",
+            {
+                "apt-get": "sudo apt install opensnitch python3-opensnitch-ui",
+                "dnf": "install the RPMs from https://github.com/evilsocket/opensnitch/releases",
+                "pacman": "sudo pacman -S opensnitch",
+            }[env.package_manager()],
         )
     )
     if env.has_systemd():
@@ -418,7 +420,8 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
             (
                 opensnitch.daemon_active(),
                 "opensnitch service is active",
-                "sudo systemctl enable --now opensnitch",
+                "sudo systemctl enable --now opensnitch"
+                + ("d" if env.package_manager() == "pacman" else ""),  # Arch's unit name
             )
         )
     cfg_now = config.load(paths)[0]
@@ -472,7 +475,8 @@ def files_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
     engine = files.resolve(cfg)
     if engine == "none":
         none_ok = None if cfg.files_engine == "auto" else True  # warn only when not chosen
-        return [(none_ok, "a file-access engine is in use", "sudo spicealert install falco")]
+        easiest = "tetragon" if env.package_manager() == "pacman" else "falco"
+        return [(none_ok, "a file-access engine is in use", f"sudo spicealert install {easiest}")]
     checks: list[tuple[bool | None, str, str]] = [
         (env.has_btf(), "kernel has BTF (/sys/kernel/btf/vmlinux)", f"{engine} needs a BTF kernel"),
         (files.installed(engine), f"{engine} is installed", f"sudo spicealert install {engine}"),
@@ -494,7 +498,7 @@ def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
     comps = cfg.observe_components
     if not comps:
         return []
-    install = f"sudo {env.package_manager()} install"
+    install = env.INSTALL[env.package_manager()]
     checks: list[tuple[bool | None, str, str]] = [
         (bool(env.which("podman")), "podman is installed", f"{install} podman"),
         (bool(env.which("nft")), "nft is installed", f"{install} nftables"),

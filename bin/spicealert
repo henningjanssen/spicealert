@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 import sys
 
-sys.path.append("/usr/lib/spicealert")  # where the .rpm installs the package
+sys.path.append("/usr/lib/spicealert")  # where the .rpm and the Arch package install the package
 from spicealert.cli import main
 
 raise SystemExit(main())

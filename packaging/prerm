@@ -1,6 +1,13 @@
 #!/bin/sh
 set -eu
-# dpkg passes "remove"; rpm passes 0 when the last version goes, 1 on upgrades
-if { [ "${1:-}" = remove ] || [ "${1:-}" = 0 ]; } && [ -d /run/systemd/system ]; then
+# dpkg passes "remove"; rpm passes 0 when the last version goes, 1 on upgrades;
+# pacman passes the version (0.1.0-1), and only on removal
+case "${1:-}" in
+  remove | 0 | [0-9]*-*) ;;
+  *) exit 0 ;;
+esac
+if [ -d /run/systemd/system ]; then
   systemctl disable --now spicealert-update.timer spicealert-analyze.timer spicealert-tetragon-events.service spicealert-observe-firewall.service || true
+  # a job that is still running would write its state again after the removal
+  systemctl stop spicealert-update.service spicealert-analyze.service || true
 fi

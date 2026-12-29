@@ -1,2 +1,2 @@
-description = "Chromium (snap and rpm)"
-regex = '^(/snap/chromium/[0-9]+/usr/lib/chromium-browser/chrome|/usr/lib64/chromium-browser/chromium-browser)$'
+description = "Chromium (snap, Fedora and Arch)"
+regex = '^(/snap/chromium/[0-9]+/usr/lib/chromium-browser/chrome|/usr/lib64/chromium-browser/chromium-browser|/usr/lib/chromium/chromium)$'

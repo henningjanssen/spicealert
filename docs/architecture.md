@@ -136,7 +136,7 @@ sequenceDiagram
 
 ## Upstream formats we depend on
 
-Pinned to OpenSnitch 1.6, the version in Ubuntu 26.04 (24.04 only has 1.5.8). On Fedora users install upstream's 1.8 RPMs; the formats below are compatible ([ADR 0022](adr/0022-rpm-for-fedora.md)). Re-check these on upgrade:
+Pinned to OpenSnitch 1.6, the version in Ubuntu 26.04 (24.04 only has 1.5.8). On Fedora users install upstream's 1.8 RPMs, and Arch has 1.7; the formats below are compatible ([ADR 0022](adr/0022-rpm-for-fedora.md), [ADR 0023](adr/0023-arch-package.md)). Re-check these on upgrade:
 
 | What | Upstream source | Our code |
 |------|-----------------|----------|

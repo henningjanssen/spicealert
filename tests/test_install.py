@@ -57,6 +57,15 @@ def test_install_falco_with_dnf(
     assert not any("apt-get" in c for c in calls)
 
 
+def test_install_falco_refuses_on_arch(
+    paths: Paths, monkeypatch: pytest.MonkeyPatch, calls: list[list[str]]
+) -> None:
+    monkeypatch.setattr(env, "which", lambda c: "/usr/bin/pacman" if c == "pacman" else None)
+    with pytest.raises(install.InstallError, match="install tetragon"):
+        install.install_falco(paths)
+    assert calls == []
+
+
 def test_install_falco_refuses_unknown_key(
     paths: Paths, monkeypatch: pytest.MonkeyPatch, calls: list[list[str]]
 ) -> None:
