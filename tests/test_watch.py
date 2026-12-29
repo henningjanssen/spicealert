@@ -30,6 +30,7 @@ def test_rules_from_defaults(paths: Paths) -> None:
     assert set(rules) == {*cfg.files_watch, "cloud-credentials-2", "cloud-credentials-3"}
     trusted = [r for r in rules.values() if "/usr/bin/docker" in r.skip.exact]
     assert [r.files.suffixes for r in trusted] == [("/.docker/config.json",)]
+    assert "/usr/libexec/docker/cli-plugins/docker-buildx" in trusted[0].skip.exact
     helm = [r.name for r in rules.values() if "/snap/helm/" in r.skip.prefixes]
     assert helm == [r.name for r in trusted]
     ssh = rules["ssh-keys"]
