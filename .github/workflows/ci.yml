@@ -251,7 +251,9 @@ jobs:
         run: |
           test "$(sudo iptables -S DOCKER-USER | grep -c spicealert-observe)" = 2
           sudo systemctl restart docker
-          systemctl is-active spicealert-observe-docker
+          # systemctl doesn't wait for our unit, which starts after docker
+          timeout 60 sh -c 'until systemctl is-active --quiet spicealert-observe-docker; do sleep 1; done' ||
+            { sudo journalctl -u spicealert-observe-docker --no-pager | tail -50; exit 1; }
           test "$(sudo iptables -S DOCKER-USER | grep -c spicealert-observe)" = 2
       - name: removing components removes the stack
         run: |
