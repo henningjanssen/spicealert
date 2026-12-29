@@ -1,2 +1,2 @@
-description = "Chromium (snap) and Google Chrome (deb)"
-programs = ["/snap/chromium/", "/opt/google/chrome/chrome"]
+description = "Chromium (snap and rpm) and Google Chrome (deb and rpm)"
+programs = ["/snap/chromium/", "/usr/lib64/chromium-browser/chromium-browser", "/opt/google/chrome/chrome"]

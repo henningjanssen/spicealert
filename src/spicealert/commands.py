@@ -63,7 +63,7 @@ def _sudo_self(args: list[str]) -> None:
     cmd = ["sudo"] + ([f"--preserve-env={','.join(keep)}"] if keep else [])
     if not env.which("sudo"):
         raise CommandError(f"needs root: run 'spicealert {' '.join(args)}' as root")
-    r = subprocess.run([*cmd, sys.executable, "-m", "spicealert", *args], check=False)
+    r = subprocess.run([*cmd, sys.executable, "-I", sys.argv[0], *args], check=False)
     if r.returncode != 0:
         raise CommandError(f"'sudo spicealert {' '.join(args)}' failed")
 
@@ -378,6 +378,7 @@ def cmd_status(paths: Paths) -> int:
 def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
     """(ok, check, fix). ok=None means a warning."""
     wsl = env.is_wsl(paths)
+    install = f"sudo {env.package_manager()} install"
     checks: list[tuple[bool | None, str, str]] = []
     checks.append(
         (
@@ -407,7 +408,9 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
         (
             bool(env.which("opensnitchd")),
             "opensnitch is installed",
-            "sudo apt install opensnitch python3-opensnitch-ui",
+            "sudo apt install opensnitch python3-opensnitch-ui"
+            if env.package_manager() == "apt-get"
+            else "install the RPMs from https://github.com/evilsocket/opensnitch/releases",
         )
     )
     if env.has_systemd():
@@ -436,9 +439,7 @@ def doctor_checks(paths: Paths) -> list[tuple[bool | None, str, str]]:
     checks += observe_checks(cfg_now)
     apprise_cfg = notify.apprise_config(paths)
     if apprise_cfg.exists():
-        checks.append(
-            (bool(env.which("apprise")), "apprise is installed", "sudo apt install apprise")
-        )
+        checks.append((bool(env.which("apprise")), "apprise is installed", f"{install} apprise"))
         checks.append(
             (
                 None if apprise_cfg.stat().st_mode & 0o077 else True,
@@ -493,16 +494,17 @@ def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
     comps = cfg.observe_components
     if not comps:
         return []
+    install = f"sudo {env.package_manager()} install"
     checks: list[tuple[bool | None, str, str]] = [
-        (bool(env.which("podman")), "podman is installed", "sudo apt install podman"),
-        (bool(env.which("nft")), "nft is installed", "sudo apt install nftables"),
+        (bool(env.which("podman")), "podman is installed", f"{install} podman"),
+        (bool(env.which("nft")), "nft is installed", f"{install} nftables"),
     ]
     if "victorialogs" in comps:
         checks.append(
             (
                 observe.journal_upload_installed(),
                 "systemd-journal-upload is installed",
-                "sudo apt install systemd-journal-remote",
+                f"{install} systemd-journal-remote",
             )
         )
     if env.has_systemd():

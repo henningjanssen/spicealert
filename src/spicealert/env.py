@@ -24,6 +24,7 @@ class Paths:
     falco_etc: Path  # /etc/falco
     tetragon_etc: Path  # /etc/tetragon
     apt_sources: Path  # /etc/apt/sources.list.d, for `install falco`
+    yum_repos: Path  # /etc/yum.repos.d, the same on Fedora
     keyrings: Path  # /usr/share/keyrings
     quadlet_dir: Path  # /etc/containers/systemd, for the optional log stack
     systemd_etc: Path  # /etc/systemd: journal-upload drop-ins
@@ -41,6 +42,7 @@ class Paths:
             falco_etc=Path(e("FALCO_ETC", "/etc/falco")),
             tetragon_etc=Path(e("TETRAGON_ETC", "/etc/tetragon")),
             apt_sources=Path(e("SPICEALERT_APT_SOURCES", "/etc/apt/sources.list.d")),
+            yum_repos=Path(e("SPICEALERT_YUM_REPOS", "/etc/yum.repos.d")),
             keyrings=Path(e("SPICEALERT_KEYRINGS", "/usr/share/keyrings")),
             quadlet_dir=Path(e("SPICEALERT_QUADLET_DIR", "/etc/containers/systemd")),
             systemd_etc=Path(e("SPICEALERT_SYSTEMD_ETC", "/etc/systemd")),
@@ -131,6 +133,10 @@ def has_wslg() -> bool:
 
 def which(cmd: str) -> str | None:
     return shutil.which(cmd)
+
+
+def package_manager() -> str:
+    return "dnf" if which("dnf") and not which("apt-get") else "apt-get"
 
 
 def write_if_changed(path: Path, text: str) -> bool:

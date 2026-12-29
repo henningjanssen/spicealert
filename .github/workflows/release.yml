@@ -21,4 +21,4 @@ jobs:
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.deb --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/*.deb dist/*.rpm --generate-notes --verify-tag

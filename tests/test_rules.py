@@ -10,10 +10,14 @@ from conftest import write
 from spicealert import config, rules
 from spicealert.env import Paths
 
-FIREFOX = ["/usr/lib/firefox/firefox", "/snap/firefox/4848/usr/lib/firefox/firefox"]
+FIREFOX = [
+    "/usr/lib/firefox/firefox",
+    "/usr/lib64/firefox/firefox",
+    "/snap/firefox/4848/usr/lib/firefox/firefox",
+]
 
 
-def test_firefox_preset_matches_deb_and_snap_only(paths: Paths) -> None:
+def test_firefox_preset_matches_packages_only(paths: Paths) -> None:
     rx = re.compile(config.load_preset(config.presets(paths)["firefox"]).regex)
     assert all(rx.match(p) for p in FIREFOX)
     for other in (
@@ -24,9 +28,14 @@ def test_firefox_preset_matches_deb_and_snap_only(paths: Paths) -> None:
         assert not rx.match(other)
 
 
-def test_chrony_and_falco_presets(paths: Paths) -> None:
+def test_program_presets(paths: Paths) -> None:
     for name, programs in {
-        "chrony": ["/usr/sbin/chronyd"],
+        "chrony": ["/usr/sbin/chronyd", "/usr/bin/chronyd"],
+        "chromium": [
+            "/snap/chromium/3300/usr/lib/chromium-browser/chrome",
+            "/usr/lib64/chromium-browser/chromium-browser",
+        ],
+        "dnf": ["/usr/bin/dnf5", "/usr/bin/dnf5daemon-server"],
         "falco": ["/usr/bin/falco", "/usr/bin/falcoctl"],
     }.items():
         rx = re.compile(config.load_preset(config.presets(paths)[name]).regex)

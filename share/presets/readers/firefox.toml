@@ -1,2 +1,2 @@
-description = "Mozilla Firefox (deb and snap)"
-programs = ["/usr/lib/firefox/firefox", "/snap/firefox/"]
+description = "Mozilla Firefox (deb, rpm and snap)"
+programs = ["/usr/lib/firefox/firefox", "/usr/lib64/firefox/firefox", "/snap/firefox/"]

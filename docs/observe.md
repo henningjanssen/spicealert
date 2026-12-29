@@ -26,7 +26,7 @@ components = ["victorialogs", "grafana", "alerting"]
 Then:
 
 ```sh
-sudo apt install podman systemd-journal-remote nftables
+sudo apt install podman systemd-journal-remote nftables   # Fedora: dnf, same names
 sudo spicealert apply
 spicealert doctor
 ```

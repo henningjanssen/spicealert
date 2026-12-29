@@ -25,6 +25,7 @@ def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Paths:
         "FALCO_ETC": tmp_path / "falco",
         "TETRAGON_ETC": tmp_path / "tetragon",
         "SPICEALERT_APT_SOURCES": tmp_path / "apt",
+        "SPICEALERT_YUM_REPOS": tmp_path / "yum",
         "SPICEALERT_KEYRINGS": tmp_path / "keyrings",
         "SPICEALERT_QUADLET_DIR": tmp_path / "quadlets",
         "SPICEALERT_SYSTEMD_ETC": tmp_path / "systemd",

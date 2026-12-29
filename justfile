@@ -35,10 +35,11 @@ test *args:
 # lint + test: run before every commit
 check: lint test
 
-# build the .deb into dist/
+# build the .deb and .rpm into dist/
 package:
     mkdir -p dist
     VERSION=$(uv version --short) nfpm pkg -p deb -t dist/
+    VERSION=$(uv version --short) nfpm pkg -p rpm -t dist/
 
 # build and install the .deb on this machine
 install: package

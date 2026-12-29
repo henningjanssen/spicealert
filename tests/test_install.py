@@ -44,6 +44,19 @@ def test_install_falco(paths: Paths, calls: list[list[str]]) -> None:
     assert calls[-1] == ["systemctl", "enable", "--now", install.FALCO_SERVICE]
 
 
+def test_install_falco_with_dnf(
+    paths: Paths, monkeypatch: pytest.MonkeyPatch, calls: list[list[str]]
+) -> None:
+    monkeypatch.setattr(env, "which", lambda c: "/usr/bin/dnf" if c == "dnf" else None)
+    install.install_falco(paths)
+    key = paths.keyrings / install.FALCO_RPM_KEY
+    assert key.read_text() == "key"
+    repo = (paths.yum_repos / "falcosecurity.repo").read_text()
+    assert f"gpgcheck=1\ngpgkey=file://{key}\n" in repo
+    assert ["dnf", "install", "-y", "falco"] in calls
+    assert not any("apt-get" in c for c in calls)
+
+
 def test_install_falco_refuses_unknown_key(
     paths: Paths, monkeypatch: pytest.MonkeyPatch, calls: list[list[str]]
 ) -> None:

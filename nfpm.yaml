@@ -1,4 +1,4 @@
-# Build: VERSION=$(uv version --short) nfpm pkg -p deb -t dist/
+# Build: VERSION=$(uv version --short) nfpm pkg -p deb -t dist/   (or -p rpm)
 name: spicealert
 arch: all
 platform: linux
@@ -28,11 +28,39 @@ suggests:
   - nftables
   - geoip-bin
   - geoip-database
+overrides:
+  rpm:
+    depends:
+      # Not in Fedora's repos: users install upstream's release RPMs.
+      - opensnitch >= 1.6
+      - opensnitch-ui >= 1.6
+      - python3-grpcio # opensnitch-ui needs it but doesn't declare it
+      - python3 >= 3.12
+      - curl
+      - util-linux
+    recommends:
+      - libnotify
+      - gnupg2
+      - apprise
+    suggests:
+      - podman
+      - systemd-journal-remote
+      - nftables
+      - GeoIP
 contents:
   - src: ./src/spicealert/*.py
     dst: /usr/lib/python3/dist-packages/spicealert/
+    packager: deb
   - src: ./src/spicealert/completions/*
     dst: /usr/lib/python3/dist-packages/spicealert/completions/
+    packager: deb
+  # Fedora's site-packages path contains the Python version; bin/spicealert adds this one.
+  - src: ./src/spicealert/*.py
+    dst: /usr/lib/spicealert/spicealert/
+    packager: rpm
+  - src: ./src/spicealert/completions/*
+    dst: /usr/lib/spicealert/spicealert/completions/
+    packager: rpm
   - src: ./bin/spicealert
     dst: /usr/bin/spicealert
     file_info: {mode: 0755}
@@ -57,6 +85,10 @@ contents:
     dst: /usr/share/bash-completion/completions/spicealert
   - src: ./src/spicealert/completions/_spicealert
     dst: /usr/share/zsh/vendor-completions/_spicealert
+    packager: deb
+  - src: ./src/spicealert/completions/_spicealert
+    dst: /usr/share/zsh/site-functions/_spicealert
+    packager: rpm
   - src: ./src/spicealert/completions/spicealert.fish
     dst: /usr/share/fish/vendor_completions.d/spicealert.fish
   - src: ./README.md

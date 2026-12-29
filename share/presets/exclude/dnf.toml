@@ -1,0 +1,2 @@
+description = "DNF package manager"
+regex = '^/usr/bin/(dnf5|dnf5daemon-server)$'

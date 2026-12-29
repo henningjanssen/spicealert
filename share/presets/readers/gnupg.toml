@@ -1,2 +1,2 @@
 description = "GnuPG"
-programs = ["/usr/bin/gpg", "/usr/bin/gpg-agent", "/usr/bin/gpgsm", "/usr/lib/gnupg/gpg-protect-tool"]
+programs = ["/usr/bin/gpg", "/usr/bin/gpg-agent", "/usr/bin/gpgsm", "/usr/lib/gnupg/gpg-protect-tool", "/usr/bin/gpg2", "/usr/libexec/gpg-protect-tool"]

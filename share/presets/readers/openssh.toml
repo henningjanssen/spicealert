@@ -11,4 +11,10 @@ programs = [
   "/usr/lib/openssh/sshd-auth",
   "/usr/lib/openssh/ssh-keysign",
   "/usr/lib/openssh/ssh-sk-helper",
+  # Fedora (where /usr/sbin is a symlink to /usr/bin)
+  "/usr/bin/sshd",
+  "/usr/libexec/openssh/sshd-session",
+  "/usr/libexec/openssh/sshd-auth",
+  "/usr/libexec/openssh/ssh-keysign",
+  "/usr/libexec/openssh/ssh-sk-helper",
 ]

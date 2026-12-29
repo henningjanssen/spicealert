@@ -1,9 +1,10 @@
 #!/bin/sh
 set -eu
-if [ "${1:-}" = purge ]; then
+# rpm has no purge, so removing the last version (0) cleans up too
+if [ "${1:-}" = purge ] || [ "${1:-}" = 0 ]; then
   # Only spicealert-owned rules; rules made in the OpenSnitch UI stay.
   rm -f /etc/opensnitchd/rules/spicealert-*.json
-  rm -rf /var/lib/spicealert
+  rm -rf /var/lib/spicealert /usr/lib/spicealert # the latter: Python's bytecode caches (rpm)
   # File-engine files spicealert generated; Falco reloads, Tetragon is restarted below.
   rm -f /etc/falco/rules.d/spicealert.yaml /etc/falco/config.d/spicealert.yaml
   rm -f /etc/tetragon/tetragon.tp.d/spicealert-*.yaml /etc/tetragon/tetragon.conf.d/export-allowlist
@@ -31,7 +32,9 @@ if cfg.exists():
 PY
   fi
   if [ -d /run/systemd/system ]; then
-    systemctl try-restart opensnitch.service tetragon.service || true
+    # one by one: a missing unit makes systemctl skip the others too
+    systemctl try-restart opensnitch.service || true
+    systemctl try-restart tetragon.service 2>/dev/null || true
   fi
 fi
 if [ -d /run/systemd/system ]; then

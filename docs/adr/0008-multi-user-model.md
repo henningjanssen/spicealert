@@ -14,7 +14,7 @@ OpenSnitch runs one system daemon with system-wide rules, and the daemon talks t
 - Turning a user's config into rules needs root (`sudo spicealert apply --for-user UID`, which `spicealert net exclude --user` calls). An allow rule is a privileged change, so on a shared machine non-admins cannot exempt their own programs. This is intended.
 - When root reads a user's files, it skips symlinks and files that user doesn't own.
 - Analyzer input comes from the daemon (syslog → journald), not from any user's UI database. It works with no UI running and covers all users.
-- Desktop notifications go to `notify_users` (users or `@group`, default `@sudo`) with an active session bus, unless a user opted out (`notify = "none"`).
+- Desktop notifications go to `notify_users` (users or `@group`, default `@sudo` and Fedora's `@wheel`) with an active session bus, unless a user opted out (`notify = "none"`).
 
 ## Consequences
 

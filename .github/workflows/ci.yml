@@ -83,6 +83,43 @@ jobs:
           if ls /etc/opensnitchd/rules/spicealert-* 2>/dev/null; then exit 1; fi
           if grep -q "spicealert:" /etc/opensnitchd/system-fw.json; then exit 1; fi
 
+  smoke-rpm:
+    # Packaging only: the container has no systemd, so OpenSnitch isn't started.
+    runs-on: ubuntu-24.04
+    needs: check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: uv sync --locked
+      - run: just package
+      - name: install, reinstall and remove on Fedora
+        run: |
+          docker run --rm -i -v "$PWD/dist:/dist:ro" fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c bash -eux <<'EOF'
+          cd /root
+          url=https://github.com/evilsocket/opensnitch/releases/download/v1.8.0
+          curl -fsSL --remote-name-all $url/opensnitch-1.8.0-1.x86_64.rpm $url/opensnitch-ui-1.8.0-1.noarch.rpm
+          sha256sum -c <<'SUMS'
+          e06e9119daf764e56455b61c319e496274c0274bb53bb94a0ff1ab72967fea7d  opensnitch-1.8.0-1.x86_64.rpm
+          e5527b6b0040f771cd5345d4917269f0fe98b6d06064bae15f4ab937e45b4a08  opensnitch-ui-1.8.0-1.noarch.rpm
+          SUMS
+          # opensnitch's own scriptlet needs systemd, so dnf reports a failure
+          dnf install -y --setopt=install_weak_deps=False ./opensnitch-*.rpm /dist/spicealert-*.noarch.rpm || true
+          rpm -q spicealert opensnitch opensnitch-ui
+          id spicealert
+          spicealert validate
+          rules=/etc/opensnitchd/rules
+          test -f $rules/spicealert-allow-dnf.json
+          test -f $rules/spicealert-deny-blocklist-domains.json
+          echo '{}' >$rules/mine.json
+          dnf reinstall -y /dist/spicealert-*.noarch.rpm # same scripts as an upgrade: keeps rules and state
+          test -f $rules/spicealert-allow-dnf.json
+          test -d /var/lib/spicealert
+          rpm -e spicealert
+          test -f $rules/mine.json
+          if ls -d $rules/spicealert-* /var/lib/spicealert /usr/lib/spicealert 2>/dev/null; then exit 1; fi
+          if grep -q "spicealert:" /etc/opensnitchd/system-fw.json; then exit 1; fi
+          EOF
+
   smoke-files:
     # Real engines on a real kernel (BTF, eBPF): a watched read must become a finding.
     # gnucat/gnuhead: on 26.04 cat and head are symlinks, and rules match the resolved path.

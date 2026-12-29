@@ -1,8 +1,8 @@
-"""`spicealert install falco|tetragon`: fetch an engine that isn't in the Ubuntu archive.
+"""`spicealert install falco|tetragon`: fetch an engine that isn't in the distro's archive.
 
-Falco comes from its signed apt repo; the signing key must match a pinned fingerprint.
+Falco comes from its signed apt or rpm repo; the signing key must match a pinned fingerprint.
 Tetragon comes from a GitHub release tarball, checked against pinned SHA-256 digests
-(its license keeps it out of our .deb, ADR 0014).
+(its license keeps it out of our packages, ADR 0014).
 """
 
 from __future__ import annotations
@@ -14,13 +14,21 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from spicealert.env import Paths, write_if_changed
+from spicealert.env import Paths, package_manager, write_if_changed
 
 FALCO_KEY_URL = "https://falco.org/repo/falcosecurity-packages.asc"
 FALCO_KEY_FINGERPRINT = "478B2FBBC75F4237B731DA4365106822B35B1B1F"  # created 2025-12-11
 FALCO_KEYRING = "falco-archive-keyring.gpg"
 FALCO_LIST = "falcosecurity.list"
 FALCO_REPO = "https://download.falco.org/packages/deb stable main"
+FALCO_RPM_KEY = "falcosecurity-packages.asc"  # rpm wants the key armored
+FALCO_RPM_REPO = """\
+[falcosecurity-rpm]
+name=falcosecurity-rpm
+baseurl=https://download.falco.org/packages/rpm
+gpgcheck=1
+gpgkey=file://{key}
+"""
 FALCO_SERVICE = "falco-modern-bpf.service"
 
 # renovate: datasource=github-releases depName=cilium/tetragon
@@ -57,7 +65,8 @@ def key_fingerprints(key: Path) -> list[str]:
 
 
 def install_falco(paths: Paths) -> list[str]:
-    """Add Falco's apt repo (pinned key) and install it with the modern eBPF probe."""
+    """Add Falco's apt or rpm repo (pinned key) and install it with the modern eBPF probe."""
+    manager = package_manager()
     with tempfile.TemporaryDirectory() as tmp:
         key = Path(tmp) / "falco.asc"
         download(FALCO_KEY_URL, key)
@@ -66,17 +75,24 @@ def install_falco(paths: Paths) -> list[str]:
                 f"Falco's signing key at {FALCO_KEY_URL} is not {FALCO_KEY_FINGERPRINT}; "
                 "refusing to trust it (a new key needs a spicealert update)"
             )
-        keyring = paths.keyrings / FALCO_KEYRING
+        keyring = paths.keyrings / (FALCO_RPM_KEY if manager == "dnf" else FALCO_KEYRING)
         keyring.parent.mkdir(parents=True, exist_ok=True)
-        _run(["gpg", "--batch", "--yes", "--dearmor", "-o", str(keyring), str(key)])
-    line = f"deb [signed-by={paths.keyrings / FALCO_KEYRING}] {FALCO_REPO}\n"
-    write_if_changed(paths.apt_sources / FALCO_LIST, line)
-    _run(["apt-get", "update"])
+        if manager == "dnf":
+            write_if_changed(keyring, key.read_text())
+        else:
+            _run(["gpg", "--batch", "--yes", "--dearmor", "-o", str(keyring), str(key)])
+    if manager == "dnf":
+        repo = FALCO_RPM_REPO.format(key=keyring)
+        write_if_changed(paths.yum_repos / "falcosecurity.repo", repo)
+    else:
+        line = f"deb [signed-by={keyring}] {FALCO_REPO}\n"
+        write_if_changed(paths.apt_sources / FALCO_LIST, line)
+        _run(["apt-get", "update"])
     env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive"}
     env |= {"FALCO_FRONTEND": "noninteractive", "FALCO_DRIVER_CHOICE": "modern_ebpf"}
-    _run(["apt-get", "install", "-y", "falco"], env=env)
+    _run([manager, "install", "-y", "falco"], env=env)
     _run(["systemctl", "enable", "--now", FALCO_SERVICE])
-    return [f"installed falco from {FALCO_REPO.split(maxsplit=1)[0]}, {FALCO_SERVICE} enabled"]
+    return [f"installed falco from download.falco.org, {FALCO_SERVICE} enabled"]
 
 
 def _arch() -> str:

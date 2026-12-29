@@ -1,6 +1,6 @@
 # spicealert
 
-Know when something on your Ubuntu machine talks to places it shouldn't, or reads files it shouldn't.
+Know when something on your Ubuntu or Fedora machine talks to places it shouldn't, or reads files it shouldn't.
 
 spicealert has two monitors with one config, one set of plugins and one place for alerts:
 
@@ -15,7 +15,7 @@ On top of OpenSnitch it adds:
 - **Analyzers.** Small plugins look at recent connections and alert on anything odd, for example uncommon ports or new countries.
 - **A UI to inspect traffic.** OpenSnitch's window shows connections by host, program, IP, port and user.
 
-Works on Ubuntu 26.04+ desktops and on WSL2 (Windows 11, via WSLg).
+Works on Ubuntu 26.04+ desktops, on WSL2 (Windows 11, via WSLg) and on Fedora 45.
 
 ## What is monitored
 
@@ -32,10 +32,10 @@ Not covered:
 
 ## Sensitive files
 
-spicealert writes rules for the files you watch and reports every read by a program you don't trust. Install one engine first (neither is in the Ubuntu archive), then check it:
+spicealert writes rules for the files you watch and reports every read by a program you don't trust. Install one engine first (neither is in Ubuntu's or Fedora's repositories), then check it:
 
 ```sh
-sudo spicealert install falco      # Falco's signed apt repo, modern eBPF probe
+sudo spicealert install falco      # Falco's signed apt or rpm repo, modern eBPF probe
 sudo spicealert install tetragon   # or: pinned Tetragon release (sha256-checked); can also block
 spicealert doctor
 ```
@@ -45,7 +45,7 @@ spicealert doctor
 | Alerts on reads of watched files | yes | yes (on every open) |
 | Blocks (`files.block`) | no, alerts instead | yes, the program gets "permission denied" |
 | Its own extra detections | yes, Falco's default rules | no |
-| Upgrades | `apt upgrade` | `sudo spicealert install tetragon` again |
+| Upgrades | `apt upgrade` or `dnf upgrade` | `sudo spicealert install tetragon` again |
 
 | Watched by default | Files |
 |---|---|
@@ -53,7 +53,7 @@ spicealert doctor
 | `shadow` | `/etc/shadow`, `/etc/gshadow` |
 | `cloud-credentials` | `~/.aws/credentials`, gcloud, Azure, `~/.kube/config`, `~/.docker/config.json`, `.netrc`, `.git-credentials`, `gh`, npm, PyPI, Terraform |
 | `gpg` | `~/.gnupg/private-keys-v1.d/` |
-| `browser-secrets` | Firefox and Chromium/Chrome profiles (deb and snap) |
+| `browser-secrets` | Firefox and Chromium/Chrome profiles (deb, rpm and snap) |
 | `keyrings` | GNOME Keyring, KWallet |
 
 Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`/`chromium` for their own profiles, `docker` and `gh` for their own login file, and the Helm snap (`helm-snap`) for Docker's. Opt out of the last with `sudo spicealert files unexclude helm-snap`. Each alert names the program (and the script, for Python, Node and the like), the user and the file, once per program, file and day. The same read started by something else, such as a script running `cat` after you did, is reported again. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
@@ -63,6 +63,13 @@ Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, ssh
 ```sh
 # download spicealert_<version>_all.deb from the releases page, then:
 sudo apt install ./spicealert_*_all.deb
+spicealert user-init          # as yourself, not root
+```
+
+On Fedora, OpenSnitch is not in the repositories. Download `opensnitch-<version>-1.x86_64.rpm` and `opensnitch-ui-<version>-1.noarch.rpm` from [OpenSnitch's releases](https://github.com/evilsocket/opensnitch/releases) (tested with 1.8.0) and install all three together:
+
+```sh
+sudo dnf install ./opensnitch-*.rpm ./spicealert-*.noarch.rpm
 spicealert user-init          # as yourself, not root
 ```
 
@@ -120,7 +127,7 @@ Settings are grouped into tables: `[net]` for network monitoring, `[files]` for 
 ```toml
 analyzers = ["blocklist-hits", "rare-port"]
 notify = "desktop"             # desktop | none
-notify_users = ["@sudo"]       # users or @groups that get desktop notifications
+notify_users = ["@sudo", "@wheel"]  # users or @groups that get desktop notifications
 
 [net]
 mode = "popup"                 # popup | passive | strict
@@ -158,7 +165,7 @@ For a dashboard, turn on the optional log stack: VictoriaLogs, Grafana and Alert
 components = ["victorialogs", "grafana"]   # + "alerting" for vmalert and Alertmanager
 ```
 
-Then `sudo apt install podman systemd-journal-remote nftables && sudo spicealert apply`, and open `http://127.0.0.1:3000`. See [docs/observe.md](docs/observe.md).
+Then `sudo apt install podman systemd-journal-remote nftables && sudo spicealert apply` (Fedora: `dnf`, same names), and open `http://127.0.0.1:3000`. See [docs/observe.md](docs/observe.md).
 
 ## Silent mode and extra checks
 
@@ -179,7 +186,7 @@ For Python, Node, Perl, Ruby, PHP and shells, alerts also name the script: `/usr
 
 Findings always go to the journal (`journalctl -t spicealert`), and the first five per run go to desktop notifications for `notify_users`.
 
-To also get them on your phone, by email or in chat, install [Apprise](https://github.com/caronc/apprise) (`sudo apt install apprise`) and list the services in `/etc/spicealert/apprise.yml`. Keep that file private, because it holds tokens:
+To also get them on your phone, by email or in chat, install [Apprise](https://github.com/caronc/apprise) (`sudo apt install apprise` or `sudo dnf install apprise`) and list the services in `/etc/spicealert/apprise.yml`. Keep that file private, because it holds tokens:
 
 ```sh
 sudo install -m 600 /dev/null /etc/spicealert/apprise.yml
@@ -270,11 +277,13 @@ sudo apt remove spicealert   # keeps /etc/spicealert
 sudo apt purge spicealert    # also removes spicealert's rules and state
 ```
 
+On Fedora, `sudo dnf remove spicealert` does what purge does: it removes the rules and state too. Files you edited in `/etc/spicealert` are kept as `*.rpmsave`, and your own drop-ins stay.
+
 Rules you made in the OpenSnitch UI are never touched. OpenSnitch itself stays installed. To remove it as well, run `sudo apt purge opensnitch python3-opensnitch-ui`.
 
 Purging also removes spicealert's Falco and Tetragon files, but not the engines. To remove them:
 
-- Falco: `sudo apt purge falco`, then `sudo rm /etc/apt/sources.list.d/falcosecurity.list /usr/share/keyrings/falco-archive-keyring.gpg`.
+- Falco: `sudo apt purge falco`, then `sudo rm /etc/apt/sources.list.d/falcosecurity.list /usr/share/keyrings/falco-archive-keyring.gpg`. On Fedora: `sudo dnf remove falco`, then `sudo rm /etc/yum.repos.d/falcosecurity.repo /usr/share/keyrings/falcosecurity-packages.asc`.
 - Tetragon: run `uninstall.sh` from the same release tarball, as Tetragon's docs describe.
 
 ## Contributing
@@ -284,7 +293,7 @@ mise install          # uv, just, lefthook and nfpm (see mise.toml); needs mise 
 uv sync               # linters and test tools, exact versions from uv.lock
 lefthook install
 just check            # lint + tests; run before every commit
-just package          # build dist/spicealert_<version>_all.deb
+just package          # build the .deb and .rpm into dist/
 ```
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/); the commit-msg hook enforces it. Read [AGENTS.md](AGENTS.md) for the repo map and rules, and [docs/](docs/) for architecture and decisions.

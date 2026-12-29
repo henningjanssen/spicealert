@@ -1,12 +1,12 @@
 # Shipped defaults. Do not edit: override in /etc/spicealert/spicealert.toml or conf.d/.
 analyzers = ["blocklist-hits", "file-access"]
 notify = "desktop"
-notify_users = ["@sudo"]
+notify_users = ["@sudo", "@wheel"]
 
 [net]
 mode = "popup"
 popup_timeout = 30
-exclude = ["apt", "snapd", "systemd-resolved", "systemd-timesyncd", "chrony", "falco"]
+exclude = ["apt", "dnf", "snapd", "systemd-resolved", "systemd-timesyncd", "chrony", "falco"]
 sources = ["hagezi-tif-mini", "feodo-ips", "spamhaus-drop"]
 # Bridges whose outgoing traffic is intercepted like local programs: Docker
 # (docker0, br-*), Podman, libvirt VMs, LXD. Set to [] to monitor only this host.

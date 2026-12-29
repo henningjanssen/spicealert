@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Warn the first time a program talks to a country it never talked to before.
 
-Needs `geoiplookup` (apt install geoip-bin geoip-database); offline lookups only.
+Needs `geoiplookup` (Ubuntu: geoip-bin geoip-database, Fedora: GeoIP); offline lookups only.
 """
 
 import json
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 if not shutil.which("geoiplookup"):
-    print("geoiplookup missing: apt install geoip-bin geoip-database", file=sys.stderr)
+    print("geoiplookup missing: install geoip-bin geoip-database (Fedora: GeoIP)", file=sys.stderr)
     sys.exit(0)
 
 state = Path(os.environ["SPICEALERT_STATE_DIR"]) / "seen.json"
