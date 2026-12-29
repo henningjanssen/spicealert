@@ -28,4 +28,6 @@ exclude = [
   # Command-line tools may read their own login, nothing else.
   { program = "/usr/bin/docker", home = [".docker/config.json"] },
   { program = "/usr/bin/gh", home = [".config/gh/hosts.yml"] },
+  # Helm uses Docker's registry logins. Opt out: "!helm-snap"
+  { program = "helm-snap", home = [".docker/config.json"] },
 ]

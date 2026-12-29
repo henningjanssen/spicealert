@@ -1,0 +1,2 @@
+description = "Helm (snap)"
+programs = ["/snap/helm/"]

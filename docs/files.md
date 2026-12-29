@@ -37,7 +37,7 @@ flowchart LR
 - Tetragon loads policies only at start, so `apply` restarts it when a policy changed.
 - `spicealert-tetragon-events.service` copies the export file into journald (`SYSLOG_IDENTIFIER=tetragon-events`), so `analyze` and the optional log stack read one place.
 - Tetragon selectors are limited (5 per hook, 8 files each), so a rule may become several policies (`spicealert-ssh-keys`, `spicealert-ssh-keys-2`).
-- A selector takes one program condition. When a rule's trusted readers mix exact paths and prefixes (`/snap/firefox/`), all of them match as prefixes there: `/usr/bin/ssh` then also covers `/usr/bin/sshfs`. The defaults avoid the mix by trusting browsers only for `browser-secrets`.
+- A selector takes one program condition. When a rule's trusted readers mix exact paths and prefixes (`/snap/firefox/`), all of them match as prefixes there: `/usr/bin/ssh` then also covers `/usr/bin/sshfs`. The defaults limit the mix to `browser-secrets` (browsers) and `.docker/config.json` (the Helm snap).
 
 ## Presets
 
@@ -79,6 +79,14 @@ exclude = [
 ```
 
 A narrowed file must be spelled exactly like it is in the watch preset.
+
+The defaults trust the Helm snap (`helm-snap`) for `.docker/config.json`. To opt out, run `sudo spicealert files unexclude helm-snap` or add `"!helm-snap"` to `files.exclude`. With Tetragon this also restores exact program matching for that file.
+
+Tools installed in your home directory, for example by mise, are not trusted by default. If you add one, anything that can write to that directory is trusted for the file too:
+
+```sh
+sudo spicealert files exclude ~/.local/share/mise/installs/helm/ --path '~/.docker/config.json'
+```
 
 You can't trust a single script: `program` is the executable, so trusting `/usr/bin/python3.14` trusts every Python script. Narrow such an entry to the file it needs.
 

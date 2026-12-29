@@ -26,10 +26,12 @@ def test_rules_from_defaults(paths: Paths) -> None:
     cfg, problems = config.load(paths)
     assert not config.errors(problems)
     rules = {r.name: r for r in _rules(paths, cfg)}
-    # docker and gh are trusted for one file each, which splits their preset
+    # docker (with helm) and gh are trusted for one file each, which splits their preset
     assert set(rules) == {*cfg.files_watch, "cloud-credentials-2", "cloud-credentials-3"}
     trusted = [r for r in rules.values() if "/usr/bin/docker" in r.skip.exact]
     assert [r.files.suffixes for r in trusted] == [("/.docker/config.json",)]
+    helm = [r.name for r in rules.values() if "/snap/helm/" in r.skip.prefixes]
+    assert helm == [r.name for r in trusted]
     ssh = rules["ssh-keys"]
     assert ssh.files.covers("/home/x/.ssh/id_ed25519") and ssh.files.covers("/root/.ssh/id_rsa")
     assert not ssh.files.covers("/home/x/.ssh/id_ed25519.pub")
@@ -37,6 +39,14 @@ def test_rules_from_defaults(paths: Paths) -> None:
     assert "/snap/firefox/" in rules["browser-secrets"].skip.prefixes
     assert rules["gpg"].files.prefixes == ("/home/a/.gnupg/private-keys-v1.d/",)
     assert rules["shadow"].severity == "critical" and not rules["shadow"].block
+
+
+def test_helm_snap_can_be_opted_out(paths: Paths) -> None:
+    config.edit_dropin(config.local_dropin(paths, user=False), "files.exclude", remove="helm-snap")
+    cfg, problems = config.load(paths)
+    assert not config.errors(problems)
+    docker = [r for r in _rules(paths, cfg) if "/usr/bin/docker" in r.skip.exact]
+    assert [r.skip.prefixes for r in docker] == [()]
 
 
 def test_narrowed_exclusions_split_rules(paths: Paths) -> None:
