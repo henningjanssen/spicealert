@@ -153,6 +153,7 @@ def parse(message: str) -> dict[str, Any] | None:
             for i in PARENTS
             if (exe := fields.get(f"proc.aexepath[{i}]")) not in (None, "", "<NA>")
         ],
+        "parent_name": str(fields.get("proc.pname") or ""),  # only in Falco's own rules
         "path": str(fields.get("fd.name") or ""),
         "access": "read",
         "rule": rule,

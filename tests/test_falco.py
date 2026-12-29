@@ -172,3 +172,12 @@ def test_validate_checks_file_presets(paths: Paths, tmp_path: Path) -> None:
     )
     assert cli.main(["validate", str(good)]) == 0
     assert cli.main(["validate", str(bad)]) == 1
+
+
+def test_parse_keeps_the_parent_name_of_falcos_own_rules() -> None:
+    fields = {"proc.exepath": "/usr/bin/grep", "proc.pname": "lynis", "fd.name": "/etc/pam.conf"}
+    event = falco.parse(
+        json.dumps({"rule": "Read sensitive file untrusted", "output_fields": fields})
+    )
+    assert event is not None
+    assert event["parent_name"] == "lynis"

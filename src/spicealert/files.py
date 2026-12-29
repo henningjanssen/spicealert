@@ -20,6 +20,11 @@ DEBCONF_SCRIPTS = (
     ["/usr/sbin/dpkg-reconfigure"],
     ["/usr/share/debconf/frontend"],
 )
+PAM_READERS = ("/usr/bin/pkexec", "/usr/libexec/gdm-session-worker")
+PACKAGE_SCRIPTS = ("/usr/bin/dash /var/lib/dpkg/info/", "/usr/bin/bash /var/lib/dpkg/info/")
+LYNIS = "/usr/sbin/lynis"
+LYNIS_LOGS = ("/var/log/lynis.log", "/var/log/lynis-report.dat")
+LYNIS_TOOLS = ("/usr/bin/cat", "/usr/lib/cargo/bin/coreutils/cat", "/usr/bin/grep")
 
 
 def installed(engine: str) -> bool:
@@ -78,12 +83,22 @@ def is_routine(event: dict[str, Any]) -> bool:
     exclude for us (docs/files.md, ADR 0020). Never hides a files.block hit."""
     if event["kind"] != "file" or event["rule"].startswith("spicealert-block-"):
         return False
-    if event["process"] == "/usr/bin/pkexec":  # Falco's own rule; PAM reads its config
-        return event["path"].startswith("/etc/pam.d/") and not event["rule"].startswith(
-            "spicealert-"
-        )
-    if event["process"] == "/usr/bin/perl" and event["path"] == "/etc/shadow":
-        return program.arguments(event)[:1] in DEBCONF_SCRIPTS
+    process, path = event["process"], event["path"]
+    args = program.arguments(event)
+    parent: str = (event.get("parents") or [""])[0]
+    falco_rule = not event["rule"].startswith("spicealert-")
+    if process in PAM_READERS:  # Falco's own rule; PAM reads its config
+        return falco_rule and path.startswith("/etc/pam.d/")
+    if process == "/usr/bin/perl" and path == "/etc/shadow":
+        adduser = args[:2] == ["-T", "/usr/sbin/adduser"] and parent.startswith(PACKAGE_SCRIPTS)
+        return adduser or args[:1] in DEBCONF_SCRIPTS
+    if process == "/usr/bin/dash" and path in LYNIS_LOGS:
+        return falco_rule and args[:1] == [LYNIS]
+    if process in LYNIS_TOOLS:
+        if falco_rule:  # these alerts carry only the parent's name, not its path
+            pam = path == "/etc/pam.conf" or path.startswith("/etc/pam.d/")
+            return event.get("parent_name") == "lynis" and (pam or path == "/etc/shadow")
+        return path == "/etc/shadow" and parent == f"/usr/bin/dash {LYNIS}"
     return False
 
 

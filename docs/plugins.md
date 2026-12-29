@@ -68,6 +68,7 @@ File access (`"kind": "file"`, see [files.md](files.md)):
 
 - `rule` is `spicealert-<watch preset>` or `spicealert-block-<name>` for spicealert's rules, or the name of one of the engine's own rules. `path` can be empty for engine rules that aren't about a file.
 - `parents` names the processes that started this one, the direct parent first, in the form of `program`. Falco gives up to four; Tetragon gives the direct parent, and more if it exports ancestors. Empty for the engines' own rules. Connections have no `parents`, because OpenSnitch doesn't log them.
+- `parent_name` (Falco only) is the direct parent's process name in alerts from Falco's own rules, and empty otherwise. Any program can choose its name.
 - `access` is `read` (Falco), `open` (Tetragon: opened for reading or writing), or `denied` when a block stopped it.
 - `severity` comes from the watch preset (or the engine's priority); `uid` and `pid` are -1 when unknown.
 

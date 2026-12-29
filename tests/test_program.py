@@ -48,6 +48,31 @@ PKEXEC = {
     "path": "/etc/pam.d/other",
     "rule": "Read sensitive file untrusted",
 }
+ADDUSER = {
+    **DEBCONF,
+    "args": "adduser -T /usr/sbin/adduser --system syslog",
+    "parents": ["/usr/bin/dash /var/lib/dpkg/info/rsyslog.postinst", "/usr/bin/dpkg"],
+}
+LYNIS_READ = {
+    **DEBCONF,
+    "process": "/usr/bin/grep",
+    "args": "grep root /etc/shadow",
+    "parents": ["/usr/bin/dash /usr/sbin/lynis"],
+}
+LYNIS_FALCO = {
+    **PKEXEC,
+    "process": "/usr/bin/grep",
+    "path": "/etc/pam.conf",
+    "parents": [],
+    "parent_name": "lynis",
+}
+LYNIS_LOG = {
+    **PKEXEC,
+    "process": "/usr/bin/dash",
+    "args": "lynis /usr/sbin/lynis audit system --cronjob",
+    "path": "/var/log/lynis.log",
+    "rule": "Clear Log Activities",
+}
 
 
 @pytest.mark.parametrize(
@@ -63,6 +88,23 @@ PKEXEC = {
         (PKEXEC, True),
         (PKEXEC | {"path": "/etc/shadow"}, False),
         (PKEXEC | {"rule": "spicealert-pam"}, False),  # the user watches it on purpose
+        (PKEXEC | {"process": "/usr/libexec/gdm-session-worker"}, True),
+        (ADDUSER, True),
+        (ADDUSER | {"parents": ["/usr/bin/bash"]}, False),
+        (ADDUSER | {"parents": []}, False),
+        (ADDUSER | {"args": "perl -T /tmp/adduser"}, False),
+        (LYNIS_READ, True),
+        (LYNIS_READ | {"parents": ["/usr/bin/dash /tmp/lynis"]}, False),
+        (LYNIS_READ | {"parents": [], "parent_name": "lynis"}, False),  # a name proves little
+        (LYNIS_READ | {"process": "/usr/bin/cp"}, False),
+        (LYNIS_READ | {"rule": "spicealert-block-x"}, False),
+        (LYNIS_FALCO, True),
+        (LYNIS_FALCO | {"path": "/etc/shadow"}, True),
+        (LYNIS_FALCO | {"path": "/etc/sudoers"}, False),
+        (LYNIS_FALCO | {"parent_name": "zsh"}, False),
+        (LYNIS_LOG, True),
+        (LYNIS_LOG | {"path": "/var/log/auth.log"}, False),
+        (LYNIS_LOG | {"args": "sh /tmp/x"}, False),
         ({"kind": "net"}, False),
     ],
 )
