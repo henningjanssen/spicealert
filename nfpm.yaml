@@ -5,11 +5,11 @@ platform: linux
 version: ${VERSION}
 section: net
 priority: optional
-maintainer: spicealert maintainers
+maintainer: Henning Janßen
 description: |
   Outbound traffic monitoring and alerting on top of OpenSnitch.
   Layered config, program exclusions, blocklists and analyzer plugins.
-homepage: https://github.com/OWNER/spicealert
+homepage: https://github.com/henningjanssen/spicealert
 depends:
   - opensnitch (>= 1.6)
   - python3-opensnitch-ui (>= 1.6)
