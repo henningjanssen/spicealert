@@ -37,7 +37,7 @@ spicealert is a thin layer over existing monitors: OpenSnitch 1.6 (Ubuntu packag
 
 ## Invariants (don't break these)
 
-1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, `spicealert.yaml` in Falco's `rules.d`/`config.d`, `spicealert-*.yaml` plus `export-allowlist` in Tetragon's `tetragon.tp.d`/`tetragon.conf.d`, `spicealert*` quadlets in `/etc/containers/systemd`, and `spicealert.conf` journal-upload drop-ins. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
+1. **spicealert owns only what it tags**: `spicealert-*` rule files, the system-firewall rules whose `Description` starts with `spicealert:`, `spicealert.yaml` in Falco's `rules.d`/`config.d`, `spicealert-*.yaml` plus `export-allowlist` in Tetragon's `tetragon.tp.d`/`tetragon.conf.d`, `spicealert*` quadlets in `/etc/containers/systemd`, `spicealert.conf` journal-upload drop-ins, and the rules commented `spicealert-observe` in Docker's `DOCKER-USER` chain. For rule files, scope `system` owns `spicealert-*` except `spicealert-u<uid>-*`, and scope `u<uid>` owns its own. Never touch other files there.
 2. **The user layer is whitelisted** (`Key.user` in `config.SCHEMA`). Root reads user files with `trusted=False`, which skips symlinks and files the user doesn't own.
 3. **The runtime uses the standard library only.** The packages depend on distro packages (on Fedora also upstream's OpenSnitch RPMs), never PyPI. Dev tools are pinned exactly in `pyproject.toml`/`uv.lock` and `mise.toml`/`mise.lock`.
 4. **`apply` refuses to write anything if validation fails.**

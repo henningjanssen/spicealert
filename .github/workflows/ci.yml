@@ -215,6 +215,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ./dist/spicealert_*_all.deb systemd-journal-remote nftables
+          # Docker's default on most machines; the runner may have it off
+          sudo iptables -S DOCKER-USER
+          sudo iptables -P FORWARD DROP
           sudo spicealert observe enable victorialogs grafana alerting
       - name: services come up
         run: |
@@ -233,8 +236,15 @@ jobs:
           timeout 300 sh -c 'until curl -fsS http://127.0.0.1:3000/api/health; do sleep 5; done'
           sudo podman exec spicealert-alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
           sudo podman exec spicealert-vmalert wget -qO- http://127.0.0.1:8880/api/v1/rules | grep -q SpicealertFinding
+      - name: Docker's firewall lets the stack through, also after a restart
+        run: |
+          test "$(sudo iptables -S DOCKER-USER | grep -c spicealert-observe)" = 2
+          sudo systemctl restart docker
+          systemctl is-active spicealert-observe-docker
+          test "$(sudo iptables -S DOCKER-USER | grep -c spicealert-observe)" = 2
       - name: removing components removes the stack
         run: |
           sudo spicealert observe disable victorialogs grafana alerting
           if ls /etc/containers/systemd/spicealert* 2>/dev/null; then exit 1; fi
           if sudo nft list table inet spicealert_observe 2>/dev/null; then exit 1; fi
+          if sudo iptables -S DOCKER-USER | grep spicealert-observe; then exit 1; fi

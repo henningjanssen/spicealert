@@ -1,7 +1,7 @@
 # Recipes run inside `uv run`, so the pinned dev tools are on the PATH.
 set shell := ["uv", "run", "bash", "-euo", "pipefail", "-c"]
 
-sh_files := "packaging/postinst packaging/prerm packaging/postrm share/plugins/sources/*.sh src/spicealert/completions/spicealert.bash bench/run.sh"
+sh_files := "packaging/postinst packaging/prerm packaging/postrm share/plugins/sources/*.sh share/observe/*.sh src/spicealert/completions/spicealert.bash bench/run.sh"
 
 # list recipes
 default:

@@ -29,6 +29,8 @@ If port 3000 is taken, for example by a dev container, move Grafana: `spicealert
 
 Grafana listens on 127.0.0.1, so only this machine can reach it. To open it to others, set `--grafana-host` (or `grafana_host`) to one of this machine's IPv4 addresses, or `0.0.0.0` for all of them. Be careful: it is plain HTTP, the dashboard shows the whole journal, and Podman's published ports can bypass host firewalls such as ufw. An SSH tunnel needs no change here: `ssh -L 3000:127.0.0.1:3000 <this machine>`.
 
+`observe enable` waits up to two minutes until Grafana answers, and `spicealert doctor` checks that too. If it doesn't, look at `journalctl -u spicealert-grafana`.
+
 Expect about 300–500 MB of RAM for all three components. The first start pulls the images.
 
 ## How it works
@@ -44,6 +46,7 @@ flowchart LR
 - `apply` copies the Podman quadlet files of the chosen components to `/etc/containers/systemd/spicealert*`, runs `systemctl daemon-reload` and restarts the generated services. It removes the files of components you dropped. Images are pinned by digest.
 - The containers share the `spicealert` Podman network. Only VictoriaLogs (9428) and Grafana (3000 by default) are published, both on 127.0.0.1; only Grafana's address can be changed.
 - VictoriaLogs, vmalert and Alertmanager have no login, and VictoriaLogs holds the whole journal, which journald normally shows to admins only. `spicealert-observe-firewall.service` therefore loads a small nftables table that rejects connections to ports 9428, 8880 and 9093 from every non-root process on the host. For the same reason `systemd-journal-upload` runs as root through spicealert's drop-in.
+- Docker, if it runs on the same machine, usually drops forwarded packets that aren't its own, which would cut the containers off from the internet: Grafana couldn't download its plugin and would restart forever, and Alertmanager couldn't reach your receivers. `spicealert-observe-docker.service` therefore adds two rules for the `spicealert` network to Docker's `DOCKER-USER` chain. It starts and stops with Docker and does nothing without it.
 - Grafana has its own login. Its initial admin password is generated once and handed to the container as a podman secret; Grafana keeps it in its database after the first start, so change it in Grafana.
 - Alertmanager runs as root inside its container, without capabilities and with a read-only root, so it can read the 0640 config file with your receivers' secrets.
 

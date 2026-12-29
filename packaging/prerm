@@ -7,7 +7,7 @@ case "${1:-}" in
   *) exit 0 ;;
 esac
 if [ -d /run/systemd/system ]; then
-  systemctl disable --now spicealert-update.timer spicealert-analyze.timer spicealert-tetragon-events.service spicealert-observe-firewall.service || true
+  systemctl disable --now spicealert-update.timer spicealert-analyze.timer spicealert-tetragon-events.service spicealert-observe-firewall.service spicealert-observe-docker.service || true
   # a job that is still running would write its state again after the removal
   systemctl stop spicealert-update.service spicealert-analyze.service || true
 fi

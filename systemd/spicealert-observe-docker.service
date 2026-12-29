@@ -1,0 +1,18 @@
+[Unit]
+Description=spicealert: let the optional log stack through Docker's firewall
+Documentation=file:///usr/share/doc/spicealert/README.md
+# The network unit creates the bridge. Docker's start pulls us in, its restart restarts us.
+Wants=spicealert-network.service
+After=docker.service spicealert-network.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Without Docker's chain, stay inactive, so that Docker's next start runs this again.
+ExecCondition=/bin/sh -c 'iptables -w -n -L DOCKER-USER >/dev/null 2>&1'
+ExecStart=/bin/sh /usr/share/spicealert/observe/docker-forward.sh add
+ExecStop=/bin/sh /usr/share/spicealert/observe/docker-forward.sh remove
+
+[Install]
+WantedBy=docker.service

@@ -8,10 +8,12 @@ the unauthenticated APIs away from non-root users (ADR 0016).
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import os
 import secrets
 import subprocess
+import time
 from pathlib import Path
 
 from spicealert import env
@@ -29,6 +31,7 @@ COMPONENTS = {
 NEEDS_LOGS = ("grafana", "alerting")
 ROOT_ONLY_PORTS = (9428, 8880, 9093)  # share/observe/firewall.nft rejects non-root users here
 FIREWALL = "spicealert-observe-firewall.service"
+DOCKER = "spicealert-observe-docker.service"  # rules in Docker's firewall, if Docker runs
 UPLOAD = "systemd-journal-upload.service"
 GRAFANA_SECRET = "spicealert-grafana-admin"  # noqa: S105 the podman secret's name
 UPLOAD_CONF = "[Upload]\nURL=http://127.0.0.1:9428/insert/journald\n"
@@ -97,6 +100,25 @@ def _grafana_secret(paths: Paths) -> list[str]:
     return done
 
 
+def _drive_systemd(names: list[str], *, logs: bool, changed: bool) -> None:
+    if changed:
+        _systemctl("daemon-reload")
+    if names:
+        # Also when nothing changed: upgrades from versions without this unit need it.
+        # Before the containers start: Grafana downloads its plugin first.
+        _systemctl("enable", "--now", DOCKER)
+    if not changed:
+        return
+    if names:
+        _systemctl("enable", "--now", FIREWALL)
+        _systemctl("restart", *[service(n) for n in names if n.endswith(".container")])
+    else:
+        _systemctl("disable", "--now", FIREWALL, DOCKER)
+    _systemctl("enable" if logs else "disable", "--now", UPLOAD)
+    if logs:
+        _systemctl("restart", UPLOAD)
+
+
 def apply(components: list[str], paths: Paths, grafana: str = "127.0.0.1:3000") -> list[str]:
     """Install the chosen components' quadlets and drop-ins, remove the rest."""
     names = wanted(components)
@@ -126,22 +148,32 @@ def apply(components: list[str], paths: Paths, grafana: str = "127.0.0.1:3000") 
             changed = True
     if "grafana" in components:
         done += _grafana_secret(paths)
-    if changed and env.has_systemd():
-        _systemctl("daemon-reload")
-        if names:
-            _systemctl("enable", "--now", FIREWALL)
-            _systemctl("restart", *[service(n) for n in names if n.endswith(".container")])
-        else:
-            _systemctl("disable", "--now", FIREWALL)
-        _systemctl("enable" if logs else "disable", "--now", UPLOAD)
-        if logs:
-            _systemctl("restart", UPLOAD)
+    if env.has_systemd():
+        _drive_systemd(names, logs=logs, changed=changed)
     return done
 
 
 def active(components: list[str]) -> dict[str, bool]:
     names = [n for n in wanted(components) if n.endswith(".container")]
     return {service(n): _systemctl("is-active", "--quiet", service(n)) for n in names}
+
+
+def grafana_healthy(host: str, port: int, wait: float = 0) -> bool:
+    """Whether Grafana answers, trying for `wait` seconds. systemd calls a crash loop active."""
+    end = time.monotonic() + wait
+    while True:
+        conn = http.client.HTTPConnection(host, port, timeout=3)
+        try:
+            conn.request("GET", "/api/health")
+            if conn.getresponse().status == http.client.OK:
+                return True
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            conn.close()
+        if time.monotonic() >= end:
+            return False
+        time.sleep(2)
 
 
 def journal_upload_installed() -> bool:

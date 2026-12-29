@@ -33,6 +33,7 @@ from spicealert.env import Paths
 
 SHELLS = {"bash": "spicealert.bash", "zsh": "_spicealert", "fish": "spicealert.fish"}
 MAX_DESKTOP_PER_RUN = 5
+GRAFANA_WAIT = 120  # seconds; the first start downloads a plugin
 ENV_PREFIXES = ("SPICEALERT_", "OPENSNITCH_", "OSRELEASE_", "FALCO_", "TETRAGON_")
 PROFILE_MARK = "# spicealert: start the OpenSnitch UI (WSLg)"
 
@@ -303,7 +304,19 @@ def cmd_observe(
     for key, value in grafana.items():
         config.edit_dropin(dropin, key, value=value)
     print(f"{'enabled' if add else 'disabled'} {', '.join(components)} in {dropin}")
-    return cmd_apply(paths, None)
+    cmd_apply(paths, None)
+    if add and "grafana" in components and env.has_systemd():
+        cfg = _load(paths, with_user=False)
+        url = f"http://{cfg.observe_grafana_host}:{cfg.observe_grafana_port}"
+        print(f"waiting for Grafana at {url} (up to {GRAFANA_WAIT} s)", flush=True)
+        if not observe.grafana_healthy(
+            cfg.observe_grafana_host, cfg.observe_grafana_port, GRAFANA_WAIT
+        ):
+            raise CommandError(
+                "enabled, but Grafana doesn't answer yet: journalctl -u spicealert-grafana"
+            )
+        print("Grafana is up")
+    return 0
 
 
 def cmd_install(paths: Paths, engine: str, argv: list[str]) -> int:
@@ -586,6 +599,15 @@ def observe_checks(cfg: Config) -> list[tuple[bool | None, str, str]]:
     if env.has_systemd():
         for unit, ok in observe.active(comps).items():
             checks.append((ok, f"{unit} is active", f"journalctl -u {unit}"))
+    if "grafana" in comps:
+        host, port = cfg.observe_grafana_host, cfg.observe_grafana_port
+        checks.append(
+            (
+                observe.grafana_healthy(host, port),
+                f"Grafana answers at http://{host}:{port}",
+                "journalctl -u spicealert-grafana",
+            )
+        )
     return checks
 
 

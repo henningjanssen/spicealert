@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import http.server
+import os
 import subprocess
+import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
 from conftest import REPO, write
 
-from spicealert import cli, config, env, observe
+from spicealert import cli, commands, config, env, observe
 from spicealert.env import Paths
 
 
@@ -119,15 +123,76 @@ def test_apply_drives_systemd(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> 
         "spicealert-victorialogs.service",
         "spicealert-grafana.service",
     ] in calls
+    enable_docker = ["systemctl", "enable", "--now", observe.DOCKER]
+    restart = next(i for i, c in enumerate(calls) if c[1] == "restart")
+    assert calls.index(enable_docker) < restart  # Grafana needs the network when it starts
     assert any(c[:4] == ["podman", "secret", "create", "--replace"] for c in calls)
+    calls.clear()
+    observe.apply(["victorialogs", "grafana"], paths)
+    assert [c for c in calls if c[0] == "systemctl"] == [enable_docker]  # for upgrades
     calls.clear()
     observe.apply([], paths)
     assert calls[0][:2] == ["systemctl", "stop"]
-    assert ["systemctl", "disable", "--now", observe.FIREWALL] in calls
+    assert ["systemctl", "disable", "--now", observe.FIREWALL, observe.DOCKER] in calls
     assert ["systemctl", "disable", "--now", observe.UPLOAD] in calls
     calls.clear()
     observe.apply([], paths)
     assert calls == []  # nothing changed, nothing touched
+
+
+def test_grafana_health(
+    paths: Paths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status = 200
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(status if self.path == "/api/health" else 404)
+            self.end_headers()
+
+        def log_message(self, *_: Any) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+    assert observe.grafana_healthy("127.0.0.1", port)
+
+    monkeypatch.setattr(env, "is_root", lambda: True)
+    monkeypatch.setattr(env, "has_systemd", lambda: True)
+    monkeypatch.setattr(env, "which", lambda c: f"/usr/bin/{c}" if c in ("podman", "nft") else None)
+    monkeypatch.setattr(observe, "journal_upload_installed", lambda: True)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **_: subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(commands, "GRAFANA_WAIT", 0)
+    enable = ["observe", "enable", "victorialogs", "grafana", "--grafana-port", str(port)]
+    assert cli.main(enable) == 0
+    status = 503
+    assert not observe.grafana_healthy("127.0.0.1", port)
+    server.shutdown()
+    server.server_close()
+    assert cli.main(enable) == 1  # systemd says active, nothing answers
+    assert "doesn't answer" in capsys.readouterr().err
+    checks = {c: ok for ok, c, _ in commands.observe_checks(config.load(paths)[0])}
+    assert checks["spicealert-grafana.service is active"]
+    assert checks[f"Grafana answers at http://127.0.0.1:{port}"] is False
+
+
+def test_docker_forward_script(tmp_path: Path) -> None:
+    log = tmp_path / "log"
+    ours = "-A DOCKER-USER -i old0 -m comment --comment spicealert-observe -j ACCEPT"
+    write(
+        tmp_path / "iptables",
+        f'#!/bin/sh\necho "$@" >>{log}\n[ "$2" != -S ] || cat <<\'E\'\n'
+        f"-N DOCKER-USER\n-A DOCKER-USER -s 10.0.0.1/32 -j DROP\n{ours}\nE\n",
+    ).chmod(0o755)
+    write(tmp_path / "podman", "#!/bin/sh\necho podman7\n").chmod(0o755)
+    script = REPO / "share" / "observe" / "docker-forward.sh"
+    cmd = ["/bin/sh", str(script), "add"]
+    subprocess.run(cmd, check=True, env={"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
+    calls = log.read_text().splitlines()
+    assert [c for c in calls if " -D " in c] == [ours.replace("-A", "-w -D")]  # only our rule
+    added = [c for c in calls if " -I " in c]
+    assert "-i podman7" in added[0] and "-o podman7" in added[1]
 
 
 def test_shipped_quadlets_reference_existing_files() -> None:
