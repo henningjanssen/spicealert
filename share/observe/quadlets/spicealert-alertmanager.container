@@ -4,7 +4,7 @@ Description=spicealert: Alertmanager
 
 [Container]
 ContainerName=spicealert-alertmanager
-Image=docker.io/prom/alertmanager:v0.34.2@sha256:39d8bb3966c694a124428a3a88fbcffd40bd069129ecd47c059f8a3f17c55f3b
+Image=docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
 Network=spicealert.network
 Volume=@ETC@/observe/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
 Volume=spicealert-alertmanager:/alertmanager

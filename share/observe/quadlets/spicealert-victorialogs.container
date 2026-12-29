@@ -4,7 +4,7 @@ Description=spicealert: VictoriaLogs (journal storage)
 
 [Container]
 ContainerName=spicealert-victorialogs
-Image=docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
+Image=docker.io/victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
 Network=spicealert.network
 # Loopback only; spicealert-observe-firewall.service keeps it from non-root users.
 PublishPort=127.0.0.1:9428:9428
