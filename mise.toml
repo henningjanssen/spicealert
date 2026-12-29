@@ -1,9 +1,9 @@
 # Tools you call directly, plus what uv cannot provide. The rest are pinned dev dependencies in pyproject.toml.
 [tools]
-uv = "0.11.18"
-nfpm = "2.49.0"
-just = "1.59.0"
-lefthook = "2.2.2"
+uv = "0.14.0"
+nfpm = "2.49.2"
+just = "1.60.0"
+lefthook = "2.3.3"
 
 [settings]
 lockfile = true
