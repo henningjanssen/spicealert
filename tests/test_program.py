@@ -59,6 +59,26 @@ LYNIS_READ = {
     "args": "grep root /etc/shadow",
     "parents": ["/usr/bin/dash /usr/sbin/lynis"],
 }
+DRACUT = {
+    **DEBCONF,
+    "process": "/usr/bin/grep",
+    "args": "grep ^root: /etc/shadow",
+    "parents": ["/usr/bin/bash /usr/bin/dracut", "/usr/bin/dash /usr/sbin/update-initramfs"],
+}
+DRACUT_FALCO = DRACUT | {
+    "parents": [],
+    "parent_name": "dracut",
+    "rule": "Read sensitive file untrusted",
+}
+SNAP_NS = PKEXEC | {"process": "/usr/lib/snapd/snap-update-ns", "path": "/etc/sudoers"}
+SNAP_COPY = {
+    **DEBCONF,
+    "process": "/usr/bin/gnucp",
+    "args": "cp -av /home/x/snap/code/285 /home/x/snap/code/287",
+    "parents": ["/usr/lib/snapd/snapd", "/usr/lib/systemd/systemd"],
+    "path": "/home/x/snap/code/285/.npmrc",
+    "rule": "spicealert-cloud-credentials",
+}
 LYNIS_FALCO = {
     **PKEXEC,
     "process": "/usr/bin/grep",
@@ -89,6 +109,19 @@ LYNIS_LOG = {
         (PKEXEC | {"path": "/etc/shadow"}, False),
         (PKEXEC | {"rule": "spicealert-pam"}, False),  # the user watches it on purpose
         (PKEXEC | {"process": "/usr/libexec/gdm-session-worker"}, True),
+        (PKEXEC | {"process": "/usr/libexec/gdm-session-worker", "path": "/etc/shadow"}, True),
+        (DEBCONF | {"process": "/usr/libexec/gdm-session-worker"}, False),
+        (SNAP_NS, True),
+        (SNAP_NS | {"process": "/snap/snapd/1/usr/lib/snapd/snap-update-ns"}, True),
+        (SNAP_NS | {"process": "/tmp/usr/lib/snapd/snap-update-ns"}, False),
+        (SNAP_NS | {"path": "/root/.ssh/id_rsa"}, False),
+        (SNAP_NS | {"rule": "spicealert-shadow", "path": "/etc/shadow"}, False),  # config decides
+        (SNAP_COPY, True),
+        (SNAP_COPY | {"parents": ["/usr/bin/bash"]}, False),
+        (SNAP_COPY | {"parents": []}, False),
+        (SNAP_COPY | {"path": "/home/x/.npmrc"}, False),
+        (SNAP_COPY | {"args": "cp /home/x/snap/code/285 /tmp/y"}, False),
+        (SNAP_COPY | {"rule": "spicealert-block-x"}, False),
         (PKEXEC | {"process": "/usr/bin/systemd-sysusers", "path": "/etc/shadow"}, True),
         (PKEXEC | {"process": "/usr/bin/systemd-sysusers", "path": "/etc/sudoers"}, False),
         (DEBCONF | {"process": "/usr/bin/systemd-sysusers"}, False),  # not trusted by config
@@ -101,6 +134,14 @@ LYNIS_LOG = {
         (LYNIS_READ | {"parents": [], "parent_name": "lynis"}, False),  # a name proves little
         (LYNIS_READ | {"process": "/usr/bin/cp"}, False),
         (LYNIS_READ | {"rule": "spicealert-block-x"}, False),
+        (DRACUT, True),
+        (DRACUT | {"engine": "tetragon", "args": "^root: /etc/shadow"}, True),
+        (DRACUT | {"args": "grep . /etc/shadow"}, False),
+        (DRACUT | {"parents": ["/usr/bin/bash /tmp/dracut"]}, False),
+        (DRACUT | {"parents": [], "parent_name": "dracut"}, False),
+        (DRACUT | {"rule": "spicealert-block-x"}, False),
+        (DRACUT_FALCO, True),
+        (DRACUT_FALCO | {"parent_name": "zsh"}, False),
         (LYNIS_FALCO, True),
         (LYNIS_FALCO | {"path": "/etc/shadow"}, True),
         (LYNIS_FALCO | {"path": "/etc/sudoers"}, False),

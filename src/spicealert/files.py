@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from spicealert import config, env, falco, journal, program, tetragon, watch
@@ -25,8 +26,18 @@ PAM_READERS = (
     "/usr/libexec/gdm-session-worker",
     "/usr/lib/gdm-session-worker",  # Arch
 )
-SYSUSERS = "/usr/bin/systemd-sysusers"
+# Trusted for /etc/shadow by the login preset, but not by Falco's own rule.
+SHADOW_READERS = (
+    "/usr/bin/systemd-sysusers",
+    "/usr/libexec/gdm-session-worker",
+    "/usr/lib/gdm-session-worker",  # Arch
+)
+# snapd runs its tools from the distribution package or from the snapd snap.
+SNAPD_DIR = r"(/snap/snapd/[^/]+)?/usr/lib(exec)?/snapd/"
+SNAP_ETC = ("/etc/shadow", "/etc/sudoers", "/etc/pam.conf")
+COPY = ("/usr/bin/cp", "/usr/bin/gnucp", "/usr/lib/cargo/bin/coreutils/cp")
 PACKAGE_SCRIPTS = ("/usr/bin/dash /var/lib/dpkg/info/", "/usr/bin/bash /var/lib/dpkg/info/")
+DRACUT = "/usr/bin/dracut"
 LYNIS = "/usr/sbin/lynis"
 LYNIS_LOGS = ("/var/log/lynis.log", "/var/log/lynis-report.dat")
 LYNIS_TOOLS = ("/usr/bin/cat", "/usr/lib/cargo/bin/coreutils/cat", "/usr/bin/grep")
@@ -92,15 +103,23 @@ def is_routine(event: dict[str, Any]) -> bool:
     args = program.arguments(event)
     parent: str = (event.get("parents") or [""])[0]
     falco_rule = not event["rule"].startswith("spicealert-")
+    if falco_rule and process in SHADOW_READERS and path == "/etc/shadow":
+        return True
     if process in PAM_READERS:  # Falco's own rule; PAM reads its config
         return falco_rule and path.startswith("/etc/pam.d/")
-    if process == SYSUSERS:  # the login preset trusts it, but Falco's own rule doesn't
-        return falco_rule and path == "/etc/shadow"
+    if re.fullmatch(SNAPD_DIR + "snap-update-ns", process):  # rebuilds /etc for a snap
+        return falco_rule and path in SNAP_ETC
+    if process in COPY and re.fullmatch(SNAPD_DIR + "snapd", parent):  # refresh: old data to new
+        return len(args) == 3 and args[0] == "-av" and path.startswith(f"{args[1]}/")
     if process == "/usr/bin/perl" and path == "/etc/shadow":
         adduser = args[:2] == ["-T", "/usr/sbin/adduser"] and parent.startswith(PACKAGE_SCRIPTS)
         return adduser or args[:1] in DEBCONF_SCRIPTS
     if process == "/usr/bin/dash" and path in LYNIS_LOGS:
         return falco_rule and args[:1] == [LYNIS]
+    if process == "/usr/bin/grep" and args == ["^root:", "/etc/shadow"]:  # building an initramfs
+        by_name = falco_rule and event.get("parent_name") == "dracut"
+        if path == "/etc/shadow" and (by_name or parent == f"/usr/bin/bash {DRACUT}"):
+            return True
     if process in LYNIS_TOOLS:
         if falco_rule:  # these alerts carry only the parent's name, not its path
             pam = path == "/etc/pam.conf" or path.startswith("/etc/pam.d/")

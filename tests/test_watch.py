@@ -37,6 +37,11 @@ def test_rules_from_defaults(paths: Paths) -> None:
     assert ssh.files.covers("/home/x/.ssh/id_ed25519") and ssh.files.covers("/root/.ssh/id_rsa")
     assert not ssh.files.covers("/home/x/.ssh/id_ed25519.pub")
     assert "/usr/bin/ssh" in ssh.skip.exact and not ssh.skip.prefixes  # browsers: own files only
+    assert [r.name for r in rules.values() if "/usr/bin/seahorse" in r.skip.exact] == ["ssh-keys"]
+    for program in ("/usr/lib/snapd/snap-update-ns", "/usr/libexec/snapd/snap-update-ns"):
+        assert [r.name for r in rules.values() if program in r.skip.exact] == ["shadow"]
+    assert [r.name for r in rules.values() if "/snap/snapd/" in r.skip.prefixes] == ["shadow"]
+    assert "/usr/lib/systemd/systemd-executor" in rules["shadow"].skip.exact
     assert "/snap/firefox/" in rules["browser-secrets"].skip.prefixes
     assert rules["gpg"].files.prefixes == ("/home/a/.gnupg/private-keys-v1.d/",)
     assert rules["shadow"].severity == "critical" and not rules["shadow"].block

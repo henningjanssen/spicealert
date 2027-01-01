@@ -30,6 +30,7 @@ programs = [
   "/usr/lib/systemd/systemd-homed",
   "/usr/lib/systemd/systemd-userwork",
   "/usr/bin/systemd-sysusers",
+  "/usr/lib/systemd/systemd-executor",  # opens the PAM session of user@.service
   "/usr/libexec/accounts-daemon",
   # Fedora and Arch (where /usr/sbin is a symlink to /usr/bin)
   "/usr/bin/chpasswd",

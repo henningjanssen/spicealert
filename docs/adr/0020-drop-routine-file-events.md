@@ -28,3 +28,11 @@ Two harmless reads raise alerts on every Ubuntu desktop. Installing packages run
 The list now also has GDM reading `/etc/pam.d/`, `adduser` reading `/etc/shadow` when a dpkg maintainer script started it, and Lynis: `cat` and `grep` reading the password and PAM files for it, and clearing its own two logs. `systemd-sysusers` reading `/etc/shadow` is dropped for Falco's own rule only, because `files.exclude` (the `login` preset) already decides about spicealert's. Trusting `perl`, `cat` or `grep` in `files.exclude` would hide far more.
 
 Falco's own rules give only the parent's process name, which a program can choose. A root process with a parent called `lynis` can therefore hide these reads from Falco's own rule, but `spicealert-shadow` still reports `/etc/shadow` unless the parent is `/usr/sbin/lynis`.
+
+## Update 2027-01-01
+
+The list now also has dracut, Ubuntu's initramfs builder, copying root's entry from `/etc/shadow` with exactly `grep ^root: /etc/shadow`. As with Lynis, Falco's own rule goes by the parent's name, and `spicealert-shadow` checks that the parent is `/usr/bin/dracut`.
+
+It also has GDM reading `/etc/shadow` at login and `snap-update-ns` reading `/etc/shadow`, `/etc/sudoers` and `/etc/pam.conf`, both for Falco's own rule only, because `files.exclude` decides about spicealert's. snapd copying a snap's data with `cp -av` during a refresh is dropped when the parent is snapd and the file is in the copied folder.
+
+The `login` preset now trusts `systemd-executor`, which opens the PAM session for `user@.service` before it becomes the user's systemd. A system service could make it read `/etc/shadow` (`LoadCredential=`), but installing one needs root.

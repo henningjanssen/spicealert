@@ -56,7 +56,7 @@ spicealert doctor
 | `browser-secrets` | Firefox and Chromium/Chrome profiles (distribution packages and snap) |
 | `keyrings` | GNOME Keyring, KWallet |
 
-Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`/`chromium` for their own profiles, `docker` (with its buildx plugin) and `gh` for their own login file, and the Helm snap (`helm-snap`) for Docker's. Opt out of the last with `sudo spicealert files unexclude helm-snap`. Each alert names the program (and the script, for Python, Node and the like), the user and the file, once per program, file and day. The same read started by something else, such as a script running `cat` after you did, is reported again. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
+Trusted readers never cause alerts: `openssh`, `login` (sudo, login, passwd, sshd…), `gnupg`, `gnome-keyring`, `firefox`/`chromium` for their own profiles, Seahorse (GNOME's "Passwords and Keys") for SSH keys, snapd for the password files, `docker` (with its buildx plugin) and `gh` for their own login file, and the Helm snap (`helm-snap`) for Docker's. Opt out of the last with `sudo spicealert files unexclude helm-snap`. Each alert names the program (and the script, for Python, Node and the like), the user and the file, once per program, file and day. The same read started by something else, such as a script running `cat` after you did, is reported again. See [docs/files.md](docs/files.md) for presets, narrowing and blocking.
 
 ## Quick start
 

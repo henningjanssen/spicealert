@@ -22,9 +22,15 @@ exclude = [
   "login",
   "gnupg",
   "gnome-keyring",
+  # Starting a snap that adds files to /etc opens every file there.
+  { program = "/usr/lib/snapd/snap-update-ns", watch = ["shadow"] },
+  { program = "/usr/libexec/snapd/snap-update-ns", watch = ["shadow"] },
+  { program = "/snap/snapd/", watch = ["shadow"] },
   # Browsers may read their own profiles, nothing else.
   { program = "firefox", watch = ["browser-secrets"] },
   { program = "chromium", watch = ["browser-secrets"] },
+  # GNOME's "Passwords and Keys": searching in GNOME Shell starts it, and it lists SSH keys.
+  { program = "/usr/bin/seahorse", watch = ["ssh-keys"] },
   # Command-line tools may read their own login, nothing else.
   { program = "/usr/bin/docker", home = [".docker/config.json"] },
   { program = "/usr/libexec/docker/cli-plugins/docker-buildx", home = [".docker/config.json"] },
